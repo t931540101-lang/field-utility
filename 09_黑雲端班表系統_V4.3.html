@@ -143,7 +143,7 @@
                             <button onClick={()=>setIsClearMode(!isClearMode)} className={`px-4 rounded-lg border font-bold text-xs ${isClearMode?'bg-red-600 text-white':'bg-white text-gray-400'}`}>抹</button>
                         </div>
                         <div className="grid grid-cols-4 gap-1.5">
-                            {["日B", "夜B", "夜E", "休假", "例假", "特休", "國定假日", "換班"].map(s => (
+                            {["A班", "B班", "C班", "休假", "例假", "特休", "國定假日", "換班"].map(s => (
                                 <button key={s} onClick={()=>{setShiftText(s);setIsClearMode(false)}} className="bg-white border border-gray-300 py-2 rounded-lg text-xs font-black text-gray-700 active:bg-[#2e5a44] active:text-white shadow-sm">{s}</button>
                             ))}
                         </div>
