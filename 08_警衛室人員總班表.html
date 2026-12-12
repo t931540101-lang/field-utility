@@ -11,7 +11,7 @@
         :root { --primary: #d32f2f; --bg: #f8f9fa; --border: #999; }
         body { font-family: "Microsoft JhengHei", sans-serif; background: var(--bg); margin: 0; padding: 15px; }
         
-        .header-box { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 15px; }
+        .header-box { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 15px; }
         .month-ctrl { display: flex; align-items: center; gap: 15px; font-weight: bold; font-size: 1.3rem; }
         .btn-nav { padding: 6px 15px; cursor: pointer; background: #eee; border: 1px solid #ccc; border-radius: 4px; }
         
@@ -32,29 +32,65 @@
         .can-edit input { background: #fff9c4; }
 
         /* 符合照片標準的配色樣式 */
-        /* 調整後的排版樣式 */
-.is-holiday { color: red; font-weight: bold; }
+        .is-holiday { color: red; font-weight: bold; }
 
-/* 休假：紅色 */
-.bg-休假 { background: #ffebee !important; color: #d32f2f; }
+        /* 休假：紅色 */
+        .bg-休假 { background: #ffebee !important; color: #d32f2f; }
 
-/* 例假：橘色 */
-.bg-例假 { background: #fff3e0 !important; color: #ef6c00; }
+        /* 例假：橘色 */
+        .bg-例假 { background: #fff3e0 !important; color: #ef6c00; }
 
-/* 特休：黃色 */
-.bg-特休 { background: #fffde7 !important; color: #fbc02d; }
+        /* 特休：黃色 */
+        .bg-特休 { background: #fffde7 !important; color: #fbc02d; }
 
-/* 休息日（若還有保留）：保持綠色 */
-.bg-休息日 { background: #e8f5e9 !important; color: #2e7d32; }
+        /* 休息日（若還有保留）：保持綠色 */
+        .bg-休息日 { background: #e8f5e9 !important; color: #2e7d32; }
         
         /* 英文簡稱上色對應（D1/E2等） */
         .bg-D1, .bg-E1, .bg-C1 { background: #fce4ec !important; color: #c2185b; }
         .bg-D2, .bg-E2, .bg-C2 { background: #e8f5e9 !important; color: #2e7d32; }
         .bg-D3, .bg-E3, .bg-C3 { background: #fff3e0 !important; color: #ef6c00; }
 
-        /* 底部備註欄 */
-        .footer-note { margin-top: 20px; background: #fff; padding: 20px; border: 1px solid #ccc; display: flex; gap: 50px; font-size: 14px; line-height: 1.6; }
-        .note-title { font-weight: bold; text-decoration: underline; margin-bottom: 5px; }
+        /* 底部備註欄（支援手機窄螢幕自動換行 + 可編輯） */
+        .footer-note {
+            margin-top: 20px;
+            background: #fff;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px 50px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .note-col {
+            flex: 1 1 240px;
+            min-width: 220px;
+        }
+        .note-title {
+            font-weight: bold;
+            text-decoration: underline;
+            margin-bottom: 6px;
+        }
+        .editable-note {
+            white-space: pre-line;
+            outline: none;
+            border-radius: 4px;
+            padding: 4px 6px;
+            margin-left: -6px;
+        }
+        .can-edit .editable-note {
+            background: #fff9c4;
+            border: 1px dashed #fbc02d;
+            cursor: text;
+        }
+        .note-hint {
+            width: 100%;
+            font-size: 12px;
+            color: #666;
+            margin-top: -8px;
+        }
 
         .lock-btn { padding: 10px 20px; border-radius: 4px; border: none; background: #607d8b; color: white; cursor: pointer; font-weight: bold; }
         .lock-btn.unlocked { background: #43a047; }
@@ -86,18 +122,19 @@
 </div>
 
 <div class="footer-note">
-    <div>
+    <div class="note-col">
         <div class="note-title">班別與時間：</div>
-        日班A班：07:00-19:00<br>
-        夜班B班：19:00-07:00<br>
-        夜班C班：17:00-05:00
+        <div class="editable-note" id="noteShiftTime" oninput="saveFooterNote()">日班A班：07:00-19:00
+夜班B班：19:00-07:00
+夜班C班：17:00-05:00</div>
     </div>
-    <div>
+    <div class="note-col">
         <div class="note-title">代號說明：</div>
-        例假 (例假日) -> D1 / E1 / C1<br>
-        休息日 (休息日) -> D2 / E2 / C2<br>
-        國定假日 (國定假日) -> D3 / E3 / C3
+        <div class="editable-note" id="noteShiftCode" oninput="saveFooterNote()">例假 (例假日) -> D1 / E1 / C1
+休息日 (休息日) -> D2 / E2 / C2
+國定假日 (國定假日) -> D3 / E3 / C3</div>
     </div>
+    <div class="note-hint">※ 切換為「🔓 編輯中」即可直接修改下方說明，並自動存檔於本機瀏覽器。</div>
 </div>
 
 <script>
@@ -111,8 +148,10 @@
     const db = firebase.database();
 
     let curYear = 2026;
-    let curMonth = 2; // 預設 5 月 (JavaScript 的月份是 0-11)
+    let curMonth = 2; // 預設 3 月 (JavaScript 的月份是 0-11)
     let isEditing = false;
+
+    const NOTE_STORAGE_KEY = "k9_roster_08_footer_note_v1";
 
     const staffData = [
         {group: "總務", shift: "日班B班", id: "D01762", name: "盧家慶"},
@@ -124,6 +163,37 @@
     ];
 
     const weekNames = ["日", "一", "二", "三", "四", "五", "六"];
+
+    function loadFooterNote() {
+        const saved = localStorage.getItem(NOTE_STORAGE_KEY);
+        if (!saved) return;
+        try {
+            const parsed = JSON.parse(saved);
+            if (typeof parsed.shiftTime === "string") {
+                document.getElementById("noteShiftTime").innerText = parsed.shiftTime;
+            }
+            if (typeof parsed.shiftCode === "string") {
+                document.getElementById("noteShiftCode").innerText = parsed.shiftCode;
+            }
+        } catch (e) {
+            console.warn("讀取底部說明快取失敗：", e);
+        }
+    }
+
+    function saveFooterNote() {
+        if (!isEditing) return;
+        const payload = {
+            shiftTime: document.getElementById("noteShiftTime").innerText,
+            shiftCode: document.getElementById("noteShiftCode").innerText
+        };
+        localStorage.setItem(NOTE_STORAGE_KEY, JSON.stringify(payload));
+    }
+
+    function syncNoteEditableState() {
+        const editable = isEditing ? "true" : "false";
+        document.getElementById("noteShiftTime").setAttribute("contenteditable", editable);
+        document.getElementById("noteShiftCode").setAttribute("contenteditable", editable);
+    }
 
     function initTable() {
         const dHead = document.getElementById('dateHeader');
@@ -159,14 +229,12 @@
                 <td class="sticky-col col-name"><b>${p.name}</b></td>
             `;
             for (let d = 1; d <= daysInMonth; d++) {
-                // 初始化 input，預設帶入 readOnly 限制 Tab 鍵聚焦
                 rowHtml += `<td><input id="${curYear}_${curMonth+1}_${p.name}_${d}" onchange="saveShift('${p.name}', ${d}, this.value)" readOnly tabindex="-1"></td>`;
             }
             tr.innerHTML = rowHtml;
             tbody.appendChild(tr);
         });
 
-        // 重新初始化輸入框的唯讀與 tabIndex 狀態
         applyReadOnlyState();
         listenToData(daysInMonth);
     }
@@ -182,12 +250,10 @@
                     const el = document.getElementById(id);
                     if(el) {
                         el.value = val;
-                        // 移除所有舊的上色 CSS
                         el.parentElement.className = "";
                         
-                        // 動態上色機制（相容中文與英文代號）
                         if(val) {
-                            const formattedVal = val.replace(/[\(\)\s]/g, ""); // 移除括號與空白，避免 CSS 報錯
+                            const formattedVal = val.replace(/[\(\)\s]/g, "");
                             el.parentElement.classList.add('bg-' + formattedVal);
                         }
                     }
@@ -197,7 +263,7 @@
     }
 
     function saveShift(name, day, val) {
-        if (!isEditing) return; // 二次防禦：非編輯狀態不允許寫入資料庫
+        if (!isEditing) return;
         const id = `${curYear}_${curMonth+1}_${name}_${day}`;
         db.ref('guardSchedules/' + id).set(val);
     }
@@ -209,7 +275,6 @@
         initTable();
     }
 
-    // 集中管理唯讀與可聚焦狀態，防禦鍵盤 Tab 修改
     function applyReadOnlyState() {
         const inputs = document.querySelectorAll('#rosterBody input');
         inputs.forEach(input => {
@@ -221,6 +286,7 @@
                 input.setAttribute('tabindex', '-1');
             }
         });
+        syncNoteEditableState();
     }
 
     function toggleLock() {
@@ -235,7 +301,7 @@
             document.getElementById('lockBtn').innerText = "🔒 唯讀模式";
             document.getElementById('lockBtn').classList.remove('unlocked');
         }
-        applyReadOnlyState(); // 切換鎖定時立刻套用狀態
+        applyReadOnlyState();
     }
 
     async function exportMonthToExcel() {
@@ -266,6 +332,7 @@
         XLSX.writeFile(wb, `警衛排班表_${curYear}_${curMonth+1}.xlsx`);
     }
 
+    loadFooterNote();
     initTable();
 </script>
 </body>
