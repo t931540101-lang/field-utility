@@ -82,14 +82,14 @@
         <div class="status-box">GUARDS <span id="count-guards" class="status-val">0</span></div>
     </div>
     <nav>
-        <div class="tab active" onclick="switchTab('dashboard',this)">戰術監控</div>
+        <div class="tab active" onclick="switchTab('dashboard',this)">回報監控</div>
         <div class="tab" onclick="switchTab('manage',this)">數據部署</div>
         <div class="tab" onclick="switchTab('auth',this)">人員授權</div>
         <div class="tab" onclick="switchTab('import',this)">📥 批次匯入</div>
         <div class="tab" onclick="switchTab('search-logs',this)">查詢日誌</div>
     </nav>
 
-    <!-- 戰術監控 -->
+    <!-- 回報監控 -->
     <div id="dashboard" class="content active">
         <div class="dashboard-grid">
             <div class="monitor-card">
@@ -103,7 +103,7 @@
         </div>
     </div>
 
-    <!-- 數據部署 -->
+    <!-- 員工資料輸入 -->
     <div id="manage" class="content">
         <div class="input-group">
             <input type="text" id="eID" placeholder="工號 / 編號">
@@ -121,7 +121,7 @@
         </table>
     </div>
 
-    <!-- 人員授權 -->
+    <!-- 前端人員授權 -->
     <div id="auth" class="content">
         <div class="input-group">
             <div style="color:var(--cyan);margin-bottom:10px;font-weight:bold;">🛡️ 新增值勤人員授權</div>
