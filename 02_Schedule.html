@@ -52,12 +52,19 @@
                 return () => ref.off();
             }, []);
 
+            const changeMonth = (delta) => {
+                const nextDate = new Date(curYear, curMonth + delta, 1);
+                setCurYear(nextDate.getFullYear());
+                setCurMonth(nextDate.getMonth());
+            };
+
             const handleCellClick = (day) => {
                 if (!userName) return alert("請先點擊頂部設定姓名！");
                 const cellId = `${curYear}_${curMonth + 1}_${userName}_${day}`;
                 db.ref(`guardSchedules/${cellId}`).set(isClearMode ? "" : shiftText);
             };
 
+            const now = new Date();
             const firstDay = new Date(curYear, curMonth, 1).getDay();
             const daysInMonth = new Date(curYear, curMonth + 1, 0).getDate();
 
@@ -75,9 +82,9 @@
                     </div>
 
                     <header className="bg-[#2e5a44] text-white p-3 flex justify-between items-center shadow-md">
-                        <button onClick={() => setCurMonth(curMonth - 1)} className="px-4 text-xl font-bold">❮</button>
+                        <button onClick={() => changeMonth(-1)} className="px-4 text-xl font-bold">❮</button>
                         <div className="text-center font-black">{curYear}年 {curMonth + 1}月</div>
-                        <button onClick={() => setCurMonth(curMonth + 1)} className="px-4 text-xl font-bold">❯</button>
+                        <button onClick={() => changeMonth(1)} className="px-4 text-xl font-bold">❯</button>
                     </header>
 
                     <div className="grid grid-cols-7 border-t border-[#c2b99a]">
@@ -94,7 +101,7 @@
                             else if (note.includes("特")) colorClass = "color-special";
                             else if (note.includes("國定")) colorClass = "color-national";
                             else if (note.includes("休")) colorClass = "color-off";
-                            const isToday = new Date().getDate() === day && new Date().getMonth() === curMonth;
+                            const isToday = now.getFullYear() === curYear && now.getMonth() === curMonth && now.getDate() === day;
                             return (
                                 <div key={day} onClick={() => handleCellClick(day)} className={`grid-cell p-1 flex flex-col active:bg-white/50 ${isToday ? 'today-highlight' : ''}`}>
                                     <div className="text-xs font-bold text-gray-500">{day}</div>
