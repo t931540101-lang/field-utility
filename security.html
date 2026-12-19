@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>警衛排班表</title>
+
+<!-- ★ 安卓關鍵 1：一定要有這行，連到 manifest -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1E4D3A">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Microsoft JhengHei",sans-serif}
+body{background:#F5EEDD;max-width:480px;margin:0 auto}
+.topbar{background:#000;color:#fff;display:flex;justify-content:space-between;padding:8px 12px;font-size:13px;font-weight:bold}
+.monthbar{background:#1E4D3A;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:15px;font-weight:bold}
+.monthbar button{background:none;border:none;color:#fff;font-size:18px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);background:#F5EEDD;text-align:center;font-size:11px;padding:4px 0;border-bottom:1px solid #ddd}
+.grid{display:grid;grid-template-columns:repeat(7,1fr)}
+.cell{height:48px;border:0.5px solid #ddd;padding:2px 3px;background:#F5EEDD;cursor:pointer}
+.date{font-size:10px;color:#666}
+.sun{color:#E53935}
+.shift{text-align:center;font-size:13px;font-weight:bold;margin-top:4px}
+.日B{color:#1E4D3A}.夜B{color:#1A237E}.夜E{color:#6A1B9A}
+.例假{color:#F57C00}.休假{color:#C62828}.國訂假日{color:#D81B60}
+.特休{background:#FFD600;color:#000}.病假{color:#2E7D32}
+#installBtn{display:none;width:100%;padding:12px;background:#FFD600;border:none;font-size:16px;font-weight:bold}
+</style>
+</head>
+<body>
+
+<button id="installBtn">📱 點我安裝到桌面</button>
+
+<div class="topbar"><span>姓名：盧家慶</span><span>工號：D01762</span></div>
+<div class="monthbar"><button onclick="changeMonth(-1)">‹</button><span id="monthTitle"></span><button onclick="changeMonth(1)">›</button></div>
+<div class="week"><div style="color:red">日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+<div class="grid" id="grid"></div>
+<div style="font-size:10px;padding:6px;text-align:center">日B 07-19 ｜ 夜B 17-05 ｜ 夜E 19-07</div>
+
+<script>
+let cur = new Date(2026,10,1); // 2026年11月
+let data = {}; // 這裡之後接你的雲端 API
+const shifts = ['日B','夜B','夜E','休假','例假','國訂假日','特休','病假',''];
+
+function render(){
+  document.getElementById('monthTitle').textContent = cur.getFullYear()+'年 '+(cur.getMonth()+1)+'月';
+  const grid = document.getElementById('grid'); grid.innerHTML='';
+  const firstDay = new Date(cur.getFullYear(),cur.getMonth(),1).getDay();
+  const days = new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();
+  for(let i=0;i<firstDay;i++) grid.innerHTML+='<div class="cell"></div>';
+  for(let d=1;d<=days;d++){
+    const key = cur.getFullYear()+'-'+(cur.getMonth()+1)+'-'+d;
+    const dow = new Date(cur.getFullYear(),cur.getMonth(),d).getDay();
+    const val = data[key] || (dow===0?'例假': dow===3?'休假':'日B');
+    grid.innerHTML += `<div class="cell" onclick="pick('${key}')">
+      <div class="date ${dow===0?'sun':''}">${d}</div>
+      <div class="shift ${val}">${val}</div></div>`;
+  }
+}
+function pick(key){
+  const now = data[key] || '日B';
+  const next = shifts[(shifts.indexOf(now)+1)%shifts.length];
+  data[key]=next; render();
+  // TODO: 這裡送到你的雲端
+  // fetch('你的API網址', {method:'POST', body:JSON.stringify({key,shift:next})})
+}
+function changeMonth(n){ cur.setMonth(cur.getMonth()+n); render(); }
+render();
+
+// ★ 安卓關鍵 2：註冊 Service Worker，沒這段安卓不給裝
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+
+// ★ 安卓關鍵 3：攔截安裝提示，做成大按鈕給老人點
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('installBtn').style.display='block';
+});
+document.getElementById('installBtn').onclick = async () => {
+  if(deferredPrompt){ deferredPrompt.prompt(); }
+};
+</script>
+</body>
+</html>
