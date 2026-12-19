@@ -1,88 +1,351 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>警衛排班表</title>
-
-<!-- ★ 安卓關鍵 1：一定要有這行，連到 manifest -->
-<link rel="manifest" href="manifest.json">
+<link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#1E4D3A">
-<link rel="apple-touch-icon" href="icon-192.png">
-
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,"Microsoft JhengHei",sans-serif}
-body{background:#F5EEDD;max-width:480px;margin:0 auto}
-.topbar{background:#000;color:#fff;display:flex;justify-content:space-between;padding:8px 12px;font-size:13px;font-weight:bold}
-.monthbar{background:#1E4D3A;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:6px 12px;font-size:15px;font-weight:bold}
-.monthbar button{background:none;border:none;color:#fff;font-size:18px}
-.week{display:grid;grid-template-columns:repeat(7,1fr);background:#F5EEDD;text-align:center;font-size:11px;padding:4px 0;border-bottom:1px solid #ddd}
-.grid{display:grid;grid-template-columns:repeat(7,1fr)}
-.cell{height:48px;border:0.5px solid #ddd;padding:2px 3px;background:#F5EEDD;cursor:pointer}
-.date{font-size:10px;color:#666}
-.sun{color:#E53935}
-.shift{text-align:center;font-size:13px;font-weight:bold;margin-top:4px}
-.日B{color:#1E4D3A}.夜B{color:#1A237E}.夜E{color:#6A1B9A}
-.例假{color:#F57C00}.休假{color:#C62828}.國訂假日{color:#D81B60}
-.特休{background:#FFD600;color:#000}.病假{color:#2E7D32}
-#installBtn{display:none;width:100%;padding:12px;background:#FFD600;border:none;font-size:16px;font-weight:bold}
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    background: #F3ECD9; color: #1C1A14; max-width: 560px; margin: 0 auto; padding-bottom: 24px;
+  }
+  .namebar {
+    background: #111; color: #fff; display: flex; justify-content: space-between; align-items: center;
+    padding: 12px 16px; font-size: 19px; font-weight: 700; letter-spacing: 2px;
+  }
+  .namebar .who { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .namebar .no { font-size: 14px; font-weight: 500; letter-spacing: 1px; color: #E8E2CF; display: flex; align-items: center; gap: 4px; }
+  .editable { cursor: pointer; }
+  .pencil {
+    background: none; border: 0; color: #E8E2CF; font-size: 15px; line-height: 1;
+    padding: 4px 2px; cursor: pointer; font-family: inherit;
+  }
+  .name-input {
+    background: #222; color: #fff; border: 1px solid #999; border-radius: 6px;
+    padding: 2px 6px; font-family: inherit; font-size: 17px; font-weight: 700;
+    width: 110px; outline: none;
+  }
+  .no .name-input { font-size: 14px; width: 100px; }
+  .monthbar {
+    background: #1E4D3A; color: #fff; display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 8px;
+  }
+  .monthbar h1 { font-size: 22px; letter-spacing: 3px; }
+  .monthbar button {
+    background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 10px;
+    width: 52px; height: 44px; font-size: 26px; line-height: 1; cursor: pointer;
+  }
+  .monthbar button:active { background: rgba(255,255,255,.3); }
+  .weekdays, .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .weekdays div {
+    text-align: center; font-size: 13px; font-weight: 700; padding: 7px 0 5px; color: #4A4433;
+    background: #EDE3C8; border-bottom: 1px solid #DDD2B4;
+  }
+  .weekdays .sun { color: #C93A2E; }
+  .weekdays .sat { color: #2B5EA7; }
+  .grid { background: #FBF6E4; }
+  .cell {
+    height: 48px; border: 0; border-right: 1px solid #E7DCBE; border-bottom: 1px solid #E7DCBE;
+    background: transparent; cursor: pointer; position: relative; padding: 3px 2px 2px;
+    display: flex; flex-direction: column; align-items: center; font-family: inherit;
+  }
+  .cell:nth-child(7n) { border-right: 0; }
+  .cell:active { background: #F0E6C8; }
+  .cell .date { font-size: 11px; color: #6B6350; line-height: 1.1; align-self: flex-start; padding-left: 3px; }
+  .cell.today .date { color: #C93A2E; font-weight: 800; }
+  .cell .shift {
+    margin-top: 2px; font-size: 13px; font-weight: 700; line-height: 1.25;
+    padding: 1px 6px; border-radius: 6px; white-space: nowrap;
+  }
+  .blank { height: 48px; border-right: 1px solid #E7DCBE; border-bottom: 1px solid #E7DCBE; background: #F5EED6; }
+  /* 班別顏色 */
+  .s-day     { background: #1E4D3A; color: #fff; }        /* A班 深綠 */
+  .s-nightb  { background: #1F2A5C; color: #fff; }        /* B班 深藍 */
+  .s-nighte  { background: #5B2A86; color: #fff; }        /* C班 紫 */
+  .s-off     { background: #C93A2E; color: #fff; }        /* 休假 紅 */
+  .s-rest    { background: #E07B24; color: #fff; }        /* 例假 橘 */
+  .s-holiday { background: #F6D5D2; color: #A5271C; box-shadow: inset 0 0 0 1px #C93A2E; } /* 國訂假日 */
+  .s-annual  { background: #F5C542; color: #4A3400; }     /* 特休 黃底 */
+  .s-sick    { background: #8A94A6; color: #fff; }        /* 病假 灰藍 */
+  .hint { text-align: center; font-size: 13px; color: #6B6350; padding: 10px 12px 2px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px 12px 0; }
+  .legend span { font-size: 12.5px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+  .summary {
+    margin: 12px 12px 0; background: #FFFDF4; border: 1px solid #DDD2B4; border-radius: 12px;
+    padding: 10px 14px; font-size: 14px; line-height: 1.9;
+  }
+  #installBtn {
+    display: none; width: calc(100% - 24px); margin: 14px 12px 0; padding: 16px;
+    background: #1E4D3A; color: #fff; border: 0; border-radius: 14px;
+    font-size: 19px; font-weight: 800; letter-spacing: 2px; cursor: pointer; font-family: inherit;
+  }
+  #installBtn:active { background: #143628; }
 </style>
 </head>
 <body>
 
-<button id="installBtn">📱 點我安裝到桌面</button>
+<div class="namebar">
+  <span class="who"><span id="nameText" class="editable" title="點一下修改姓名">盧家慶</span><button id="nameEdit" class="pencil" type="button" aria-label="修改姓名">&#9998;</button></span>
+  <span class="no">工號 <span id="idText" class="editable" title="點一下修改工號">D01762</span><button id="idEdit" class="pencil" type="button" aria-label="修改工號">&#9998;</button></span>
+</div>
 
-<div class="topbar"><span>姓名：盧家慶</span><span>工號：D01762</span></div>
-<div class="monthbar"><button onclick="changeMonth(-1)">‹</button><span id="monthTitle"></span><button onclick="changeMonth(1)">›</button></div>
-<div class="week"><div style="color:red">日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div>
+<div class="monthbar">
+  <button id="prevBtn" type="button" aria-label="上個月">&#8249;</button>
+  <h1 id="monthTitle">2026年11月</h1>
+  <button id="nextBtn" type="button" aria-label="下個月">&#8250;</button>
+</div>
+
+<div class="weekdays">
+  <div class="sun">日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div class="sat">六</div>
+</div>
 <div class="grid" id="grid"></div>
-<div style="font-size:10px;padding:6px;text-align:center">日B 07-19 ｜ 夜B 17-05 ｜ 夜E 19-07</div>
+
+<p class="hint">點格子循環切換班別：A班 → B班 → C班 → 休假 → 例假 → 國訂假日 → 特休 → 病假 → 空白</p>
+
+<div class="legend">
+  <span class="s-day">A班 07-19</span>
+  <span class="s-nightb">B班 19-07</span>
+  <span class="s-nighte">C班 17-05</span>
+  <span class="s-off">休假</span>
+  <span class="s-rest">例假</span>
+  <span class="s-holiday">國訂假日</span>
+  <span class="s-annual">特休</span>
+  <span class="s-sick">病假</span>
+</div>
+
+<div class="summary" id="summary"></div>
+
+<button id="installBtn" type="button">安裝排班表到手機</button>
 
 <script>
-let cur = new Date(2026,10,1); // 2026年11月
-let data = {}; // 這裡之後接你的雲端 API
-const shifts = ['日B','夜B','夜E','休假','例假','國訂假日','特休','病假',''];
+  var SHIFTS = [
+    { name: 'A班',     cls: 's-day' },
+    { name: 'B班',     cls: 's-nightb' },
+    { name: 'C班',     cls: 's-nighte' },
+    { name: '休假',    cls: 's-off' },
+    { name: '例假',    cls: 's-rest' },
+    { name: '國訂假日', cls: 's-holiday' },
+    { name: '特休',    cls: 's-annual' },
+    { name: '病假',    cls: 's-sick' },
+    { name: '',        cls: '' }
+  ];
+  var year = 2026, month = 11;      /* 預設 2026 年 11 月 */
+  var picked = {};                  /* 使用者點過的格子：key = 年-月-日 */
 
-function render(){
-  document.getElementById('monthTitle').textContent = cur.getFullYear()+'年 '+(cur.getMonth()+1)+'月';
-  const grid = document.getElementById('grid'); grid.innerHTML='';
-  const firstDay = new Date(cur.getFullYear(),cur.getMonth(),1).getDay();
-  const days = new Date(cur.getFullYear(),cur.getMonth()+1,0).getDate();
-  for(let i=0;i<firstDay;i++) grid.innerHTML+='<div class="cell"></div>';
-  for(let d=1;d<=days;d++){
-    const key = cur.getFullYear()+'-'+(cur.getMonth()+1)+'-'+d;
-    const dow = new Date(cur.getFullYear(),cur.getMonth(),d).getDay();
-    const val = data[key] || (dow===0?'例假': dow===3?'休假':'日B');
-    grid.innerHTML += `<div class="cell" onclick="pick('${key}')">
-      <div class="date ${dow===0?'sun':''}">${d}</div>
-      <div class="shift ${val}">${val}</div></div>`;
+  /* 姓名、工號：點文字或鉛筆可修改，存 localStorage 記住，下次打開自動帶入 */
+  var DEFAULT_NAME = "盧家慶";   /* 只是預設值 */
+  var DEFAULT_ID = "D01762";    /* 只是預設值 */
+  function loadSaved(key, fallback) {
+    try {
+      var v = localStorage.getItem(key);
+      return v ? v : fallback;
+    } catch (e) { return fallback; }
   }
-}
-function pick(key){
-  const now = data[key] || '日B';
-  const next = shifts[(shifts.indexOf(now)+1)%shifts.length];
-  data[key]=next; render();
-  // TODO: 這裡送到你的雲端
-  // fetch('你的API網址', {method:'POST', body:JSON.stringify({key,shift:next})})
-}
-function changeMonth(n){ cur.setMonth(cur.getMonth()+n); render(); }
-render();
+  function saveValue(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+  }
+  function makeEditable(textId, btnId, storageKey, fallback, maxLen) {
+    var textEl = document.getElementById(textId);
+    var btn = document.getElementById(btnId);
+    textEl.textContent = loadSaved(storageKey, fallback);
+    function startEdit() {
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'name-input';
+      input.value = textEl.textContent;
+      input.maxLength = maxLen;
+      textEl.style.display = 'none';
+      btn.style.display = 'none';
+      textEl.parentNode.insertBefore(input, textEl);
+      input.focus();
+      input.select();
+      var done = false;
+      function finish(save) {
+        if (done) return;
+        done = true;
+        var v = input.value.replace(/^\s+|\s+$/g, '');
+        if (save && v) {
+          textEl.textContent = v;
+          saveValue(storageKey, v);
+        }
+        if (input.parentNode) input.parentNode.removeChild(input);
+        textEl.style.display = '';
+        btn.style.display = '';
+      }
+      input.addEventListener('blur', function () { finish(true); });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { finish(false); }
+      });
+    }
+    textEl.addEventListener('click', startEdit);
+    btn.addEventListener('click', startEdit);
+  }
+  makeEditable('nameText', 'nameEdit', 'paiban-name', DEFAULT_NAME, 12);
+  makeEditable('idText', 'idEdit', 'paiban-id', DEFAULT_ID, 16);
 
-// ★ 安卓關鍵 2：註冊 Service Worker，沒這段安卓不給裝
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js');
-}
+  function defaultShift(weekday) {
+    if (weekday === 0) return 4;    /* 星期日 例假 */
+    if (weekday === 6) return 3;    /* 星期六 休假 */
+    return 0;                       /* 平日 A班 */
+  }
 
-// ★ 安卓關鍵 3：攔截安裝提示，做成大按鈕給老人點
-let deferredPrompt;
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault();
-  deferredPrompt = e;
-  document.getElementById('installBtn').style.display='block';
-});
-document.getElementById('installBtn').onclick = async () => {
-  if(deferredPrompt){ deferredPrompt.prompt(); }
-};
+  function render() {
+    document.getElementById('monthTitle').textContent = year + '年' + month + '月';
+    var grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    var firstWeekday = new Date(year, month - 1, 1).getDay();
+    var daysInMonth = new Date(year, month, 0).getDate();
+    var today = new Date();
+    var counts = [0, 0, 0, 0, 0, 0, 0, 0];
+    var i, d;
+
+    for (i = 0; i < firstWeekday; i++) {
+      var blank = document.createElement('div');
+      blank.className = 'blank';
+      grid.appendChild(blank);
+    }
+
+    for (d = 1; d <= daysInMonth; d++) {
+      (function (day) {
+        var weekday = new Date(year, month - 1, day).getDay();
+        var key = year + '-' + month + '-' + day;
+        var idx = Object.prototype.hasOwnProperty.call(picked, key)
+          ? picked[key] : defaultShift(weekday);
+        if (idx < 8) counts[idx]++;
+
+        var cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'cell' +
+          (today.getFullYear() === year && today.getMonth() + 1 === month && today.getDate() === day
+            ? ' today' : '');
+        var shift = SHIFTS[idx];
+        cell.innerHTML = '<span class="date">' + day + '</span>' +
+          (shift.name ? '<span class="shift ' + shift.cls + '">' + shift.name + '</span>' : '');
+        cell.addEventListener('click', function () {
+          picked[key] = (idx + 1) % SHIFTS.length;
+          render();
+        });
+        grid.appendChild(cell);
+      })(d);
+    }
+
+    var parts = [];
+    for (i = 0; i < 8; i++) {
+      if (counts[i] > 0) parts.push(SHIFTS[i].name + ' ' + counts[i] + ' 天');
+    }
+    document.getElementById('summary').textContent =
+      '本月統計：' + (parts.length ? parts.join('　') : '尚未排班');
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', function () {
+    month--; if (month < 1) { month = 12; year--; } render();
+  });
+  document.getElementById('nextBtn').addEventListener('click', function () {
+    month++; if (month > 12) { month = 1; year++; } render();
+  });
+  render();
+
+  /* 安裝按鈕：瀏覽器判定可安裝時才出現 */
+  var deferredPrompt = null;
+  var installBtn = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.style.display = 'block';
+  });
+  installBtn.addEventListener('click', function () {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function () {
+      deferredPrompt = null;
+      installBtn.style.display = 'none';
+    });
+  });
+  window.addEventListener('appinstalled', function () {
+    installBtn.style.display = 'none';
+  });
+
+  /* 註冊 service worker（離線快取） */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
 </script>
 </body>
 </html>
+{
+  "name": "警衛排班表",
+  "short_name": "排班表",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3ECD9",
+  "theme_color": "#1E4D3A",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
+const CACHE_NAME = 'paiban-v1';
+const ASSETS = [
+  './',
+  './index.html',
+  './manifest.json'
+];
+
+// 安裝：把主要檔案先快取起來
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+// 啟用：清掉舊版本的快取
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+// 抓取：先用快取，沒有再連網路，連不上就回 index.html
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match('./index.html'));
+    })
+  );
+});
