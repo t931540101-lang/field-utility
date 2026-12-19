@@ -138,8 +138,8 @@
   var picked = {};                  /* 使用者點過的格子：key = 年-月-日 */
 
   /* 姓名、工號：點文字或鉛筆可修改，存 localStorage 記住，下次打開自動帶入 */
-  var DEFAULT_NAME = "";   /* 只是預設值 */
-  var DEFAULT_ID = "";    /* 只是預設值 */
+  var DEFAULT_NAME = "請填姓名";   /* 只是預設值 */
+  var DEFAULT_ID = "請填工號";    /* 只是預設值 */
   function loadSaved(key, fallback) {
     try {
       var v = localStorage.getItem(key);
