@@ -65,9 +65,9 @@
   }
   .blank { height: 48px; border-right: 1px solid #E7DCBE; border-bottom: 1px solid #E7DCBE; background: #F5EED6; }
   /* 班別顏色 */
-  .s-day     { background: #1E4D3A; color: #fff; }        /* 日B 深綠 */
-  .s-nightb  { background: #1F2A5C; color: #fff; }        /* 夜B 深藍 */
-  .s-nighte  { background: #5B2A86; color: #fff; }        /* 夜E 紫 */
+  .s-day     { background: #1E4D3A; color: #fff; }        /* A班 深綠 */
+  .s-nightb  { background: #1F2A5C; color: #fff; }        /* B班 深藍 */
+  .s-nighte  { background: #5B2A86; color: #fff; }        /* C班 紫 */
   .s-off     { background: #C93A2E; color: #fff; }        /* 休假 紅 */
   .s-rest    { background: #E07B24; color: #fff; }        /* 例假 橘 */
   .s-holiday { background: #F6D5D2; color: #A5271C; box-shadow: inset 0 0 0 1px #C93A2E; } /* 國訂假日 */
@@ -108,9 +108,9 @@
 <p class="hint">點格子循環切換班別：日B → 夜B → 夜E → 休假 → 例假 → 國訂假日 → 特休 → 病假 → 空白</p>
 
 <div class="legend">
-  <span class="s-day">日B 07-19</span>
-  <span class="s-nightb">夜B 17-05</span>
-  <span class="s-nighte">夜E 19-07</span>
+  <span class="s-day">A班 07-19</span>
+  <span class="s-nightb">B班 19-07</span>
+  <span class="s-nighte">C班 17-05</span>
   <span class="s-off">休假</span>
   <span class="s-rest">例假</span>
   <span class="s-holiday">國訂假日</span>
@@ -124,9 +124,9 @@
 
 <script>
   var SHIFTS = [
-    { name: '日B',     cls: 's-day' },
-    { name: '夜B',     cls: 's-nightb' },
-    { name: '夜E',     cls: 's-nighte' },
+    { name: 'A班',     cls: 's-day' },
+    { name: 'B班',     cls: 's-nightb' },
+    { name: 'C班',     cls: 's-nighte' },
     { name: '休假',    cls: 's-off' },
     { name: '例假',    cls: 's-rest' },
     { name: '國訂假日', cls: 's-holiday' },
@@ -192,7 +192,7 @@
   function defaultShift(weekday) {
     if (weekday === 0) return 4;    /* 星期日 例假 */
     if (weekday === 6) return 3;    /* 星期六 休假 */
-    return 0;                       /* 平日 日B */
+    return 0;                       /* 平日 A班 */
   }
 
   function render() {
