@@ -248,20 +248,58 @@
     try { return db.ref('schedules/' + id); } catch (e) { return null; }
   }
 
+  /* 雙寫舊後台 guardSchedules：key = {年}_{月}_{姓名}_{日}，月不補零，
+     例 guardSchedules/2026_12_盧家慶_1。班別對照後台分類：
+     A班算日、B班/C班寫夜B/夜C算夜、國訂假日要寫國定假日。 */
+  var GUARD_VALUES = ['A班', '夜B', '夜C', '休假', '例假', '國定假日', '特休', '病假', ''];
+  function guardUpdates() {
+    var name = currentName();
+    if (!name || name === '請填姓名') return null;
+    var bad = '.#$[]/';
+    for (var i = 0; i < bad.length; i++) {
+      if (name.indexOf(bad.charAt(i)) >= 0) return null;
+    }
+    var daysInMonth = new Date(year, month, 0).getDate();
+    var updates = {};
+    for (var d = 1; d <= daysInMonth; d++) {
+      var key = year + '-' + month + '-' + d;
+      var idx = Object.prototype.hasOwnProperty.call(picked, key)
+        ? picked[key]
+        : defaultShift(new Date(year, month - 1, d).getDay());
+      if (!(idx >= 0 && idx < GUARD_VALUES.length)) idx = 8;
+      updates['guardSchedules/' + year + '_' + month + '_' + name + '_' + d] =
+        GUARD_VALUES[idx];
+    }
+    return updates;
+  }
+
   var cloudTimer = null;
   function saveToCloud() {
-    var ref = cloudRef();
-    if (!ref) return;
+    if (!db) return;
     if (cloudTimer) clearTimeout(cloudTimer);
     cloudTimer = setTimeout(function () {
       cloudTimer = null;
+      /* 1) schedules/{工號}：工號有效才寫 */
       try {
-        var p = ref.set({
-          name: currentName(),
-          picked: picked,
-          updatedAt: Date.now()
-        });
-        if (p && p.catch) p.catch(function () {});
+        var ref = cloudRef();
+        if (ref) {
+          var p = ref.set({
+            name: currentName(),
+            picked: picked,
+            updatedAt: Date.now()
+          });
+          if (p && p.catch) p.catch(function () {});
+        }
+      } catch (e) {}
+      /* 2) guardSchedules：姓名有效才寫，目前顯示月份整月
+         （預設班別＋picked 覆蓋後的最終值）一次 multi-path update，
+         避免只寫點過的格子導致後台空白。離線/失敗不報錯，本地照常。 */
+      try {
+        var updates = guardUpdates();
+        if (updates) {
+          var q = db.ref().update(updates);
+          if (q && q.catch) q.catch(function () {});
+        }
       } catch (e) {}
     }, 800);
   }
