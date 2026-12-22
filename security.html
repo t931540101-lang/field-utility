@@ -123,6 +123,8 @@
 
 <button id="installBtn" type="button">安裝排班表到手機</button>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script>
   var SHIFTS = [
     { name: 'A班',     cls: 's-a' },
@@ -141,8 +143,12 @@
     var savedPicked = localStorage.getItem('paiban-picked');
     if (savedPicked) picked = JSON.parse(savedPicked) || {};
   } catch (e) { picked = {}; }
-  function savePicked() {
+  function savePickedLocal() {
     try { localStorage.setItem('paiban-picked', JSON.stringify(picked)); } catch (e) {}
+  }
+  function savePicked() {
+    savePickedLocal();
+    saveToCloud();
   }
 
   /* 姓名、工號：點文字或鉛筆可修改，存 localStorage 記住，下次打開自動帶入 */
@@ -180,6 +186,13 @@
         if (save && v) {
           textEl.textContent = v;
           saveValue(storageKey, v);
+          if (storageKey === 'paiban-name') {
+            /* 改姓名：先讀雲端合併班表，再把新姓名存上雲端 */
+            loadFromCloud(function () { saveToCloud(); });
+          } else {
+            /* 改工號：讀這個工號在雲端的班表 */
+            loadFromCloud();
+          }
         }
         if (input.parentNode) input.parentNode.removeChild(input);
         textEl.style.display = '';
@@ -196,6 +209,88 @@
   }
   makeEditable('nameText', 'nameEdit', 'paiban-name', DEFAULT_NAME, 12);
   makeEditable('idText', 'idEdit', 'paiban-id', DEFAULT_ID, 16);
+
+  /* Firebase 雲端同步：以工號為 key，路徑 schedules/{工號}，存 {name, picked, updatedAt} */
+  var db = null;
+  try {
+    const firebaseConfig = {
+      apiKey: "AIzaSyB2_tKKsVT4kdW7PPkJgI9O7S1YdCWor48",
+      databaseURL: "https://factor-security-d1965-default-rtdb.firebaseio.com",
+      projectId: "factor-security-d1965",
+      appId: "1:864846943143:web:4cfa18cd20d2f712225c82"
+    };
+    if (window.firebase) {
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      db = firebase.database();
+    }
+  } catch (e) { db = null; }
+
+  function currentName() {
+    var el = document.getElementById('nameText');
+    return el ? el.textContent.trim() : DEFAULT_NAME;
+  }
+  function currentId() {
+    var el = document.getElementById('idText');
+    return el ? el.textContent.trim() : DEFAULT_ID;
+  }
+  function validEmpId(id) {
+    if (!id || id === '請填工號') return false;
+    var bad = '.#$[]/';
+    for (var i = 0; i < bad.length; i++) {
+      if (id.indexOf(bad.charAt(i)) >= 0) return false;
+    }
+    return true;
+  }
+  function cloudRef() {
+    if (!db) return null;
+    var id = currentId();
+    if (!validEmpId(id)) return null;
+    try { return db.ref('schedules/' + id); } catch (e) { return null; }
+  }
+
+  var cloudTimer = null;
+  function saveToCloud() {
+    var ref = cloudRef();
+    if (!ref) return;
+    if (cloudTimer) clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(function () {
+      cloudTimer = null;
+      try {
+        var p = ref.set({
+          name: currentName(),
+          picked: picked,
+          updatedAt: Date.now()
+        });
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }, 800);
+  }
+
+  function loadFromCloud(done) {
+    var ref = cloudRef();
+    if (!ref) { if (done) done(); return; }
+    try {
+      ref.once('value').then(function (snap) {
+        try {
+          var val = snap && snap.val();
+          if (val && val.picked && typeof val.picked === 'object') {
+            for (var k in val.picked) {
+              if (Object.prototype.hasOwnProperty.call(val.picked, k)) {
+                picked[k] = val.picked[k];
+              }
+            }
+            savePickedLocal();
+            render();
+          }
+          if (val && val.name && currentName() === '請填姓名') {
+            document.getElementById('nameText').textContent = val.name;
+            saveValue('paiban-name', val.name);
+          }
+        } catch (e) {}
+        if (done) done();
+      }).catch(function () { if (done) done(); });
+    } catch (e) { if (done) done(); }
+  }
 
   function defaultShift(weekday) {
     if (weekday === 0) return 4;    /* 星期日 例假 */
@@ -259,6 +354,7 @@
     month++; if (month > 12) { month = 1; year++; } render();
   });
   render();
+  loadFromCloud();
 
   /* 安裝按鈕：瀏覽器判定可安裝時才出現 */
   var deferredPrompt = null;
