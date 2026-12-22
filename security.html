@@ -66,8 +66,8 @@
   .blank { height: 48px; border-right: 1px solid #E7DCBE; border-bottom: 1px solid #E7DCBE; background: #F5EED6; }
   /* 班別顏色 */
   .s-a       { background: #1E4D3A; color: #fff; }        /* A班 07-19 深綠 */
-  .s-b       { background: #5B2A86; color: #fff; }        /* B班 19-07 紫 */
-  .s-c       { background: #1F2A5C; color: #fff; }        /* C班 17-05 深藍 */
+  .s-b       { background: #1F2A5C; color: #fff; }        /* B班 19-07 深藍 */
+  .s-c       { background: #5B2A86; color: #fff; }        /* C班 17-05 紫 */
   .s-off     { background: #C93A2E; color: #fff; }        /* 休假 紅 */
   .s-rest    { background: #E07B24; color: #fff; }        /* 例假 橘 */
   .s-holiday { background: #F6D5D2; color: #A5271C; box-shadow: inset 0 0 0 1px #C93A2E; } /* 國訂假日 */
@@ -151,6 +151,25 @@
     saveToCloud();
   }
 
+  /* 即時監聽狀態：編輯中延後套用、自己送出的值忽略回音 */
+  var editingInput = false;
+  var pendingCloud = null;       /* 編輯中收到的雲端資料 {val, merge} */
+  var listenerRef = null;
+  var listenerId = null;
+  var listenerFirst = true;      /* 綁定後第一筆用合併，之後整份取代 */
+  var lastSentPickedJson = null; /* 自己剛送出的 picked（排序後 JSON） */
+  var lastSentUpdatedAt = 0;
+  function pickedJson(obj) {
+    var keys = [];
+    for (var k in obj) {
+      if (Object.prototype.hasOwnProperty.call(obj, k)) keys.push(k);
+    }
+    keys.sort();
+    var out = {};
+    for (var i = 0; i < keys.length; i++) out[keys[i]] = obj[keys[i]];
+    return JSON.stringify(out);
+  }
+
   /* 姓名、工號：點文字或鉛筆可修改，存 localStorage 記住，下次打開自動帶入 */
   var DEFAULT_NAME = "請填姓名";   /* 只是預設值 */
   var DEFAULT_ID = "請填工號";    /* 只是預設值 */
@@ -168,6 +187,7 @@
     var btn = document.getElementById(btnId);
     textEl.textContent = loadSaved(storageKey, fallback);
     function startEdit() {
+      editingInput = true;   /* 編輯中不 render，雲端更新先擱著 */
       var input = document.createElement('input');
       input.type = 'text';
       input.className = 'name-input';
@@ -182,17 +202,23 @@
       function finish(save) {
         if (done) return;
         done = true;
+        editingInput = false;
         var v = input.value.replace(/^\s+|\s+$/g, '');
         if (save && v) {
           textEl.textContent = v;
           saveValue(storageKey, v);
           if (storageKey === 'paiban-name') {
-            /* 改姓名：先讀雲端合併班表，再把新姓名存上雲端 */
+            /* 改姓名：先套用編輯中擱著的雲端更新，再讀雲端合併、存新姓名 */
+            flushPendingCloud();
             loadFromCloud(function () { saveToCloud(); });
           } else {
-            /* 改工號：讀這個工號在雲端的班表 */
+            /* 改工號：先 off 舊監聽（避免聽到別人），再讀新工號班表並綁新監聽 */
+            stopListening();
             loadFromCloud();
+            startListening();
           }
+        } else {
+          flushPendingCloud();
         }
         if (input.parentNode) input.parentNode.removeChild(input);
         textEl.style.display = '';
@@ -248,6 +274,79 @@
     try { return db.ref('schedules/' + id); } catch (e) { return null; }
   }
 
+  /* 即時監聽 schedules/{工號}：後台改班，手機不用重開就自己變。
+     相同值不重畫（擋自己存檔的回音）；編輯姓名/工號中先擱著，編輯完才套用；
+     離線/無資料/沒權限都不報錯，保留本地。 */
+  function applyCloudValue(val, merge) {
+    try {
+      if (!val || !val.picked || typeof val.picked !== 'object') return;
+      if (val.updatedAt && val.updatedAt === lastSentUpdatedAt) return;
+      if (pickedJson(val.picked) === lastSentPickedJson) return;
+      if (val.name && currentName() === '請填姓名') {
+        document.getElementById('nameText').textContent = val.name;
+        saveValue('paiban-name', val.name);
+      }
+      var next = {};
+      var k;
+      if (merge) {
+        for (k in picked) {
+          if (Object.prototype.hasOwnProperty.call(picked, k)) next[k] = picked[k];
+        }
+      }
+      for (k in val.picked) {
+        if (Object.prototype.hasOwnProperty.call(val.picked, k)) next[k] = val.picked[k];
+      }
+      if (pickedJson(next) === pickedJson(picked)) return;  /* 沒變就不重畫 */
+      picked = next;
+      savePickedLocal();
+      render();
+    } catch (e) {}
+  }
+  function flushPendingCloud() {
+    if (!pendingCloud || editingInput) return;
+    var p = pendingCloud;
+    pendingCloud = null;
+    applyCloudValue(p.val, p.merge);
+  }
+  function onCloudValue(snap) {
+    try {
+      var val = snap && snap.val();
+      var isFirst = listenerFirst;
+      listenerFirst = false;
+      if (!val || !val.picked || typeof val.picked !== 'object') return;
+      if (val.updatedAt && val.updatedAt === lastSentUpdatedAt) return;
+      var cloudJson = pickedJson(val.picked);
+      if (cloudJson === lastSentPickedJson) return;        /* 自己送出的回音 */
+      if (cloudJson === pickedJson(picked) &&
+          !(val.name && currentName() === '請填姓名')) return;  /* 相同不重畫 */
+      if (editingInput) { pendingCloud = { val: val, merge: isFirst }; return; }
+      if (cloudTimer) return;  /* 自己剛點還沒送出，不要被舊雲端值蓋掉 */
+      applyCloudValue(val, isFirst);
+    } catch (e) {}
+  }
+  function stopListening() {
+    if (listenerRef) {
+      try { listenerRef.off('value', onCloudValue); }
+      catch (e) { try { listenerRef.off(); } catch (e2) {} }
+    }
+    listenerRef = null;
+    listenerId = null;
+    pendingCloud = null;
+  }
+  function startListening() {
+    if (!db) return;
+    var id = currentId();
+    if (!validEmpId(id)) { stopListening(); return; }
+    if (listenerRef && listenerId === id) return;
+    stopListening();
+    try {
+      listenerRef = db.ref('schedules/' + id);
+      listenerId = id;
+      listenerFirst = true;
+      listenerRef.on('value', onCloudValue, function () { /* 離線/無權限不報錯 */ });
+    } catch (e) { listenerRef = null; listenerId = null; }
+  }
+
   /* 雙寫舊後台 guardSchedules：key = {年}_{月}_{姓名}_{日}，月不補零，
      例 guardSchedules/2026_12_盧家慶_1。班別對照後台分類：
      A班算日、B班/C班寫夜B/夜C算夜、國訂假日要寫國定假日。 */
@@ -276,6 +375,7 @@
   var cloudTimer = null;
   function saveToCloud() {
     if (!db) return;
+    lastSentPickedJson = pickedJson(picked);  /* 記住剛點的值，監聽回音直接忽略 */
     if (cloudTimer) clearTimeout(cloudTimer);
     cloudTimer = setTimeout(function () {
       cloudTimer = null;
@@ -283,10 +383,12 @@
       try {
         var ref = cloudRef();
         if (ref) {
+          lastSentUpdatedAt = Date.now();
+          lastSentPickedJson = pickedJson(picked);
           var p = ref.set({
             name: currentName(),
             picked: picked,
-            updatedAt: Date.now()
+            updatedAt: lastSentUpdatedAt
           });
           if (p && p.catch) p.catch(function () {});
         }
@@ -393,6 +495,7 @@
   });
   render();
   loadFromCloud();
+  startListening();
 
   /* 安裝按鈕：瀏覽器判定可安裝時才出現 */
   var deferredPrompt = null;
