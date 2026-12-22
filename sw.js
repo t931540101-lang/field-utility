@@ -1,4 +1,4 @@
-const CACHE_NAME = 'paiban v4 ';
+const CACHE_NAME = 'paiban v5 ';
 const ASSETS = [
   './',
   './security.html',
