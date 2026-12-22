@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>警衛排班總表（新後台）</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #ecefe6;
+    color: #17231d;
+    font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px;
+    padding: 20px 20px 4px;
+  }
+  h1 { margin: 0; font-size: clamp(24px, 4vw, 34px); letter-spacing: .02em; }
+  #updated { color: #5c6b61; font-size: 14px; }
+  .toolbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 14px 20px;
+  }
+  .toolbar button {
+    font: inherit; font-weight: 700; font-size: 15px;
+    padding: 9px 16px; border-radius: 999px; cursor: pointer;
+    border: 1.5px solid #1e4d3a; background: #fffdf6; color: #1e4d3a;
+  }
+  .toolbar button:hover { background: #1e4d3a; color: #fff; }
+  #monthLabel { font-size: clamp(20px, 3vw, 26px); font-weight: 800; min-width: 150px; text-align: center; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 14px; }
+  .chip {
+    font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 6px;
+    border: 1px solid rgba(0,0,0,.12);
+  }
+  .scroll {
+    overflow: auto; -webkit-overflow-scrolling: touch;
+    margin: 0 12px 20px; background: #fffdf6;
+    border: 1px solid #d3d8c8; border-radius: 12px;
+    max-height: calc(100dvh - 215px);
+  }
+  table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
+  th, td {
+    border-right: 1px solid #e2e5d8; border-bottom: 1px solid #e2e5d8;
+    text-align: center; padding: 0;
+  }
+  thead th {
+    position: sticky; top: 0; z-index: 3;
+    background: #f3f1e7; font-size: 14px; padding: 7px 0 6px;
+    min-width: 40px;
+  }
+  thead th .wd { display: block; font-size: 12px; font-weight: 600; color: #5c6b61; margin-top: 1px; }
+  thead th.weekend, thead th.weekend .wd { color: #c93a2e; }
+  thead th.stat { min-width: 58px; background: #e7ebdd; padding: 7px 6px 6px; }
+  .person {
+    position: sticky; left: 0; z-index: 2;
+    background: #fffdf6; text-align: left;
+    min-width: 132px; max-width: 132px; padding: 8px 12px;
+    box-shadow: 6px 0 8px -6px rgba(23,35,29,.35);
+  }
+  thead th.person { z-index: 4; background: #f3f1e7; font-size: 13px; color: #5c6b61; }
+  .person .id { font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: #5c6b61; }
+  .person .name { font-size: 17px; font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
+  td.cell { min-width: 40px; height: 42px; font-size: 16px; font-weight: 800; }
+  td.stat { min-width: 58px; font-size: 16px; font-weight: 800; background: #f7f8f1; }
+  td.stat.leave { color: #c93a2e; }
+  #empty {
+    margin: 0 12px 20px; padding: 44px 20px; text-align: center;
+    background: #fffdf6; border: 1.5px dashed #b9c1a8; border-radius: 12px;
+    font-size: 17px; font-weight: 700; color: #5c6b61;
+  }
+  .note { padding: 0 20px 24px; color: #5c6b61; font-size: 13px; }
+  @media (max-width: 640px) {
+    header, .toolbar, .legend, .note { padding-left: 14px; padding-right: 14px; }
+    .scroll, #empty { margin-left: 8px; margin-right: 8px; }
+    .person { min-width: 104px; max-width: 104px; padding: 7px 9px; }
+    .person .name { font-size: 15px; }
+    thead th, td.cell { min-width: 36px; }
+    td.cell { height: 40px; font-size: 15px; }
+    #monthLabel { min-width: 128px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>警衛排班總表（新後台）</h1>
+  <div id="updated">最後更新：—</div>
+</header>
+
+<div class="toolbar">
+  <button id="prevBtn" type="button">‹ 上個月</button>
+  <div id="monthLabel"></div>
+  <button id="nextBtn" type="button">下個月 ›</button>
+  <button id="todayBtn" type="button">回到本月</button>
+</div>
+
+<div class="legend">
+  <span class="chip" style="background:#1E4D3A;color:#fff">A班</span>
+  <span class="chip" style="background:#1F2A5C;color:#fff">B班</span>
+  <span class="chip" style="background:#5B2A86;color:#fff">C班</span>
+  <span class="chip" style="background:#C93A2E;color:#fff">休假</span>
+  <span class="chip" style="background:#E07B24;color:#fff">例假</span>
+  <span class="chip" style="background:#FCE4EC;color:#C93A2E">國訂假日</span>
+  <span class="chip" style="background:#F5C542;color:#3a2e00">特休</span>
+  <span class="chip" style="background:#8A94A6;color:#fff">病假</span>
+</div>
+
+<div id="empty" hidden>尚無資料，請先在手機排班表填工號排班</div>
+<div class="scroll" id="scrollBox"><table id="table"></table></div>
+<p class="note">唯讀總表，不可編輯。沒排到的日期用預設：週日例假、週六休假、平日 A班。右側「休假類」含休假、例假、國訂假日、特休、病假。</p>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+(function () {
+  // 班別 index：0 A班 1 B班 2 C班 3 休假 4 例假 5 國訂假日 6 特休 7 病假 8 空白
+  var SHORT = ['A', 'B', 'C', '休', '例', '國', '特', '病', ''];
+  var BG = ['#1E4D3A', '#1F2A5C', '#5B2A86', '#C93A2E', '#E07B24', '#FCE4EC', '#F5C542', '#8A94A6', '#ffffff'];
+  var FG = ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#C93A2E', '#3a2e00', '#ffffff', '#17231d'];
+  var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+
+  var now = new Date();
+  var curYear = now.getFullYear();
+  var curMonth = now.getMonth(); // 0-11
+  var schedules = null; // schedules/{工號} = { name, picked, updatedAt }
+
+  var monthLabel = document.getElementById('monthLabel');
+  var updatedEl = document.getElementById('updated');
+  var emptyEl = document.getElementById('empty');
+  var scrollBox = document.getElementById('scrollBox');
+  var tableEl = document.getElementById('table');
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  // 沒有 picked 的日期用手機版預設：週日例假、週六休假、平日 A班
+  function defaultIndex(weekday) {
+    if (weekday === 0) return 4; // 週日 例假
+    if (weekday === 6) return 3; // 週六 休假
+    return 0;                    // 平日 A班
+  }
+
+  function shiftOf(person, year, month, day, weekday) {
+    var picked = person && person.picked ? person.picked : null;
+    if (picked) {
+      var key = year + '-' + (month + 1) + '-' + day;              // 例：2026-12-1
+      var paddedKey = year + '-' + pad(month + 1) + '-' + pad(day);
+      var raw = picked[key] !== undefined ? picked[key] : picked[paddedKey];
+      if (raw !== undefined && raw !== null && raw !== '') {
+        var idx = parseInt(raw, 10);
+        if (!isNaN(idx) && idx >= 0 && idx <= 8) return idx;
+      }
+    }
+    return defaultIndex(weekday);
+  }
+
+  function sortedIds() {
+    if (!schedules) return [];
+    return Object.keys(schedules).sort(function (a, b) {
+      var na = Number(a), nb = Number(b);
+      if (!isNaN(na) && !isNaN(nb) && String(na) === String(Number(a)) && a.trim() !== '' && b.trim() !== '') return na - nb;
+      return a.localeCompare(b, 'zh-Hant', { numeric: true });
+    });
+  }
+
+  function renderUpdated() {
+    var max = 0;
+    if (schedules) {
+      Object.keys(schedules).forEach(function (id) {
+        var t = schedules[id] ? schedules[id].updatedAt : null;
+        var ms = 0;
+        if (typeof t === 'number') ms = t;
+        else if (typeof t === 'string' && t !== '') {
+          ms = /^\d+$/.test(t.trim()) ? Number(t) : Date.parse(t);
+        }
+        if (ms && !isNaN(ms) && ms > max) max = ms;
+      });
+    }
+    if (!max) { updatedEl.textContent = '最後更新：—'; return; }
+    var d = new Date(max);
+    updatedEl.textContent = '最後更新：' + d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) +
+      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  function render() {
+    monthLabel.textContent = curYear + ' 年 ' + (curMonth + 1) + ' 月';
+    renderUpdated();
+
+    var ids = sortedIds();
+    if (ids.length === 0) {
+      emptyEl.hidden = false;
+      scrollBox.style.display = 'none';
+      tableEl.innerHTML = '';
+      return;
+    }
+    emptyEl.hidden = true;
+    scrollBox.style.display = '';
+
+    var daysInMonth = new Date(curYear, curMonth + 1, 0).getDate();
+    var html = '<thead><tr><th class="person">工號 / 姓名</th>';
+    var d, wd;
+    for (d = 1; d <= daysInMonth; d++) {
+      wd = new Date(curYear, curMonth, d).getDay();
+      html += '<th class="' + (wd === 0 || wd === 6 ? 'weekend' : '') + '">' + d +
+        '<span class="wd">' + WEEK[wd] + '</span></th>';
+    }
+    html += '<th class="stat">A班</th><th class="stat">B班</th><th class="stat">C班</th><th class="stat">休假類</th></tr></thead><tbody>';
+
+    ids.forEach(function (id) {
+      var person = schedules[id] || {};
+      var name = person.name ? String(person.name) : '（未填姓名）';
+      var countA = 0, countB = 0, countC = 0, countLeave = 0;
+      var cells = '';
+      for (var day = 1; day <= daysInMonth; day++) {
+        var weekday = new Date(curYear, curMonth, day).getDay();
+        var idx = shiftOf(person, curYear, curMonth, day, weekday);
+        if (idx === 0) countA++;
+        else if (idx === 1) countB++;
+        else if (idx === 2) countC++;
+        else if (idx >= 3 && idx <= 7) countLeave++;
+        cells += '<td class="cell" style="background:' + BG[idx] + ';color:' + FG[idx] + '">' + SHORT[idx] + '</td>';
+      }
+      html += '<tr><td class="person"><div class="id">' + esc(id) + '</div>' +
+        '<div class="name">' + esc(name) + '</div></td>' + cells +
+        '<td class="stat">' + countA + '</td><td class="stat">' + countB + '</td>' +
+        '<td class="stat">' + countC + '</td><td class="stat leave">' + countLeave + '</td></tr>';
+    });
+
+    html += '</tbody>';
+    tableEl.innerHTML = html;
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', function () {
+    curMonth--; if (curMonth < 0) { curMonth = 11; curYear--; } render();
+  });
+  document.getElementById('nextBtn').addEventListener('click', function () {
+    curMonth++; if (curMonth > 11) { curMonth = 0; curYear++; } render();
+  });
+  document.getElementById('todayBtn').addEventListener('click', function () {
+    var t = new Date(); curYear = t.getFullYear(); curMonth = t.getMonth(); render();
+  });
+
+  render();
+
+  if (typeof firebase === 'undefined') {
+    emptyEl.hidden = false;
+    emptyEl.textContent = '載入失敗，請檢查網路後重新整理';
+    scrollBox.style.display = 'none';
+    return;
+  }
+
+  firebase.initializeApp({
+    apiKey: 'AIzaSyB2_tKKsVT4kdW7PPkJgI9O7S1YdCWor48',
+    databaseURL: 'https://factor-security-d1965-default-rtdb.firebaseio.com',
+    projectId: 'factor-security-d1965',
+    appId: '1:864846943143:web:4cfa18cd20d2f712225c82'
+  });
+  var db = firebase.database();
+
+  // 只讀 schedules，即時監聽
+  db.ref('schedules').on('value', function (snap) {
+    schedules = snap.val() || {};
+    render();
+  }, function () {
+    emptyEl.hidden = false;
+    emptyEl.textContent = '讀取失敗，請檢查網路後重新整理';
+    scrollBox.style.display = 'none';
+  });
+})();
+</script>
+</body>
+</html>
