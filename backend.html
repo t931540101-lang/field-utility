@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>警衛排班總表（新後台）</title>
+<title>警衛排班總表（可編輯・人事用）</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -39,7 +39,7 @@
     overflow: auto; -webkit-overflow-scrolling: touch;
     margin: 0 12px 20px; background: #fffdf6;
     border: 1px solid #d3d8c8; border-radius: 12px;
-    max-height: calc(100dvh - 215px);
+    max-height: calc(100dvh - 260px);
   }
   table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
   th, td {
@@ -66,6 +66,22 @@
   td.cell { min-width: 40px; height: 42px; font-size: 16px; font-weight: 800; }
   td.stat { min-width: 58px; font-size: 16px; font-weight: 800; background: #f7f8f1; }
   td.stat.leave { color: #c93a2e; }
+  .edit-note { padding: 0 20px 10px; margin: 0; font-size: 15px; font-weight: 700; color: #1e4d3a; }
+  #modeBtn[aria-pressed="true"] { background: #1e4d3a; color: #fff; }
+  td.cell button {
+    display: block; width: 100%; height: 42px; min-width: 40px;
+    margin: 0; padding: 0; border: 0; background: transparent;
+    font: inherit; font-size: 16px; font-weight: 800; line-height: 42px;
+    text-align: center; color: inherit; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  td.cell button:hover:not(:disabled) {
+    outline: 2px solid #17231d; outline-offset: -2px; filter: brightness(1.1);
+  }
+  td.cell button:focus-visible { outline: 3px solid #17231d; outline-offset: -3px; }
+  td.cell button:disabled {
+    cursor: default; opacity: 1; -webkit-text-fill-color: currentColor;
+  }
   #empty {
     margin: 0 12px 20px; padding: 44px 20px; text-align: center;
     background: #fffdf6; border: 1.5px dashed #b9c1a8; border-radius: 12px;
@@ -73,19 +89,20 @@
   }
   .note { padding: 0 20px 24px; color: #5c6b61; font-size: 13px; }
   @media (max-width: 640px) {
-    header, .toolbar, .legend, .note { padding-left: 14px; padding-right: 14px; }
+    header, .toolbar, .legend, .note, .edit-note { padding-left: 14px; padding-right: 14px; }
     .scroll, #empty { margin-left: 8px; margin-right: 8px; }
     .person { min-width: 104px; max-width: 104px; padding: 7px 9px; }
     .person .name { font-size: 15px; }
     thead th, td.cell { min-width: 36px; }
     td.cell { height: 40px; font-size: 15px; }
+    td.cell button { height: 40px; min-width: 36px; font-size: 15px; line-height: 40px; }
     #monthLabel { min-width: 128px; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>警衛排班總表（新後台）</h1>
+  <h1>警衛排班總表（可編輯・人事用）</h1>
   <div id="updated">最後更新：—</div>
 </header>
 
@@ -94,7 +111,9 @@
   <div id="monthLabel"></div>
   <button id="nextBtn" type="button">下個月 ›</button>
   <button id="todayBtn" type="button">回到本月</button>
+  <button id="modeBtn" type="button" aria-pressed="true">唯讀 / 編輯：目前編輯（點此切唯讀）</button>
 </div>
+<p class="edit-note">人事編輯：點格子循環換班，改完自動存雲端，手機重新打開同步。</p>
 
 <div class="legend">
   <span class="chip" style="background:#1E4D3A;color:#fff">A班</span>
@@ -105,11 +124,12 @@
   <span class="chip" style="background:#FCE4EC;color:#C93A2E">國訂假日</span>
   <span class="chip" style="background:#F5C542;color:#3a2e00">特休</span>
   <span class="chip" style="background:#8A94A6;color:#fff">病假</span>
+  <span class="chip" style="background:#ffffff;color:#5c6b61">空白</span>
 </div>
 
 <div id="empty" hidden>尚無資料，請先在手機排班表填工號排班</div>
 <div class="scroll" id="scrollBox"><table id="table"></table></div>
-<p class="note">唯讀總表，不可編輯。沒排到的日期用預設：週日例假、週六休假、平日 A班。右側「休假類」含休假、例假、國訂假日、特休、病假。</p>
+<p class="note">編輯模式點格子依 A班→B班→C班→休假→例假→國訂假日→特休→病假→空白 循環換班，改完自動存雲端；怕誤觸可切唯讀。沒排到的日期用預設：週日例假、週六休假、平日 A班。右側「休假類」含休假、例假、國訂假日、特休、病假。改完後，手機要關掉重開排班表才會抓到新班表。</p>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -117,6 +137,7 @@
 (function () {
   // 班別 index：0 A班 1 B班 2 C班 3 休假 4 例假 5 國訂假日 6 特休 7 病假 8 空白
   var SHORT = ['A', 'B', 'C', '休', '例', '國', '特', '病', ''];
+  var FULL = ['A班', 'B班', 'C班', '休假', '例假', '國訂假日', '特休', '病假', '空白'];
   var BG = ['#1E4D3A', '#1F2A5C', '#5B2A86', '#C93A2E', '#E07B24', '#FCE4EC', '#F5C542', '#8A94A6', '#ffffff'];
   var FG = ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#C93A2E', '#3a2e00', '#ffffff', '#17231d'];
   var WEEK = ['日', '一', '二', '三', '四', '五', '六'];
@@ -125,6 +146,7 @@
   var curYear = now.getFullYear();
   var curMonth = now.getMonth(); // 0-11
   var schedules = null; // schedules/{工號} = { name, picked, updatedAt }
+  var editMode = true;  // 預設編輯模式，唯讀時格子不可點
 
   var monthLabel = document.getElementById('monthLabel');
   var updatedEl = document.getElementById('updated');
@@ -224,7 +246,11 @@
         else if (idx === 1) countB++;
         else if (idx === 2) countC++;
         else if (idx >= 3 && idx <= 7) countLeave++;
-        cells += '<td class="cell" style="background:' + BG[idx] + ';color:' + FG[idx] + '">' + SHORT[idx] + '</td>';
+        cells += '<td class="cell" style="background:' + BG[idx] + ';color:' + FG[idx] + '">' +
+          '<button type="button" class="cellBtn" data-emp="' + esc(id) + '" data-day="' + day + '"' +
+          (editMode ? '' : ' disabled') +
+          ' aria-label="' + esc(id + ' ' + name + ' ' + (curMonth + 1) + '月' + day + '日，目前' + FULL[idx] + (editMode ? '，點按換下一班' : '')) + '">' +
+          SHORT[idx] + '</button></td>';
       }
       html += '<tr><td class="person"><div class="id">' + esc(id) + '</div>' +
         '<div class="name">' + esc(name) + '</div></td>' + cells +
@@ -244,6 +270,45 @@
   });
   document.getElementById('todayBtn').addEventListener('click', function () {
     var t = new Date(); curYear = t.getFullYear(); curMonth = t.getMonth(); render();
+  });
+
+  var modeBtn = document.getElementById('modeBtn');
+  function renderMode() {
+    modeBtn.textContent = editMode
+      ? '唯讀 / 編輯：目前編輯（點此切唯讀）'
+      : '唯讀 / 編輯：目前唯讀（點此切編輯）';
+    modeBtn.setAttribute('aria-pressed', editMode ? 'true' : 'false');
+  }
+  modeBtn.addEventListener('click', function () {
+    editMode = !editMode;
+    renderMode();
+    render();
+  });
+  renderMode();
+
+  // 點格子循環換班：立即寫回 Firebase，畫面等 on('value') 回來才更新，不本地假裝成功
+  tableEl.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('button.cellBtn') : null;
+    if (!btn || !editMode || btn.disabled) return;
+    if (typeof db === 'undefined' || !db) {
+      alert('尚未連上雲端，請檢查網路後重新整理再編輯。');
+      return;
+    }
+    var empId = btn.getAttribute('data-emp');
+    var day = parseInt(btn.getAttribute('data-day'), 10);
+    var year = curYear;
+    var month = curMonth + 1;
+    var person = schedules && schedules[empId] ? schedules[empId] : {};
+    var weekday = new Date(year, month - 1, day).getDay();
+    var curIdx = shiftOf(person, year, month - 1, day, weekday);
+    var newIdx = (curIdx + 1) % 9; // 0 A班→1 B班→2 C班→3 休假→4 例假→5 國訂假日→6 特休→7 病假→8 空白→0
+    db.ref('schedules/' + empId + '/picked/' + year + '-' + month + '-' + day).set(newIdx)
+      .then(function () {
+        return db.ref('schedules/' + empId + '/updatedAt').set(Date.now());
+      })
+      .catch(function () {
+        alert('存檔失敗，請檢查網路或 Firebase Rules 後再試一次。');
+      });
   });
 
   render();
