@@ -3,6 +3,246 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>勤務交接簿 | 雲端同步 V3.2 提醒版</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f1f5f9; color: #1e293b; }
+        .duty-card { background: white; border-left: 8px solid #1e293b; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border-radius: 8px; }
+        .confirmed-card { background: #ecfdf5; border-left-color: #10b981; opacity: 0.9; }
+        .timestamp-box { font-size: 12px; background: #334155; color: white; padding: 2px 8px; border-radius: 4px; font-weight: bold; }
+        @keyframes newFlash { 0% { box-shadow: 0 0 0 4px #f59e0b; } 100% { box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); } }
+        .new-card { animation: newFlash 1s ease-in-out 3; border-left-color: #f59e0b; }
+        @keyframes slideDown { from { transform: translateY(-100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .toast-in { animation: slideDown 0.3s ease-out; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // Firebase 設定：沿用你原本 V3.1 的設定，沒有改
+        const firebaseConfig = {
+            apiKey: "AIzaSyB2_tKKsVT4kdW7PPkJgI907S1YdCWor48",
+            authDomain: "factor-security-d1965.firebaseapp.com",
+            databaseURL: "https://factor-security-d1965-default-rtdb.firebaseio.com",
+            projectId: "factor-security-d1965",
+            storageBucket: "factor-security-d1965.firebasestorage.app",
+            messagingSenderId: "864846943143",
+            appId: "1:864846943143:web:4cfa18cd20d2f712225c82"
+        };
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.database();
+
+        // 提示音：用 Web Audio 產生，不用另外放音檔
+        function playBeep(urgent) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const times = urgent ? [0, 0.25, 0.5] : [0];
+                times.forEach((t, i) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    o.connect(g); g.connect(ctx.destination);
+                    o.frequency.value = urgent ? 880 : 660;
+                    g.gain.setValueAtTime(0.15, ctx.currentTime + t);
+                    o.start(ctx.currentTime + t);
+                    o.stop(ctx.currentTime + t + 0.18);
+                });
+            } catch (e) { /* 瀏覽器不允許自動播放時靜默失敗 */ }
+        }
+
+        function App() {
+            const [logs, setLogs] = useState([]);
+            const [toast, setToast] = useState(null);
+            const [unread, setUnread] = useState(0);
+            const [newIds, setNewIds] = useState([]);
+            const [soundOn, setSoundOn] = useState(true);
+            const [notifyOn, setNotifyOn] = useState(false);
+            const seenIds = useRef(new Set());
+            const firstLoad = useRef(true);
+            const soundOnRef = useRef(true);
+            const notifyOnRef = useRef(false);
+            soundOnRef.current = soundOn;
+            notifyOnRef.current = notifyOn;
+
+            // 提醒一筆新交接：頁面內橫幅 + 標題閃爍 + 音效 + 震動 + 瀏覽器通知
+            const alertNew = (log) => {
+                setToast({ note: log.note, urgent: log.urgent, time: log.time });
+                setUnread(u => u + 1);
+                setNewIds(ids => [...ids, log.id]);
+                setTimeout(() => setToast(null), 8000);
+                setTimeout(() => setNewIds(ids => ids.filter(x => x !== log.id)), 10000);
+                if (soundOnRef.current) playBeep(log.urgent);
+                if (navigator.vibrate) navigator.vibrate(log.urgent ? [200, 100, 200] : 200);
+                if (notifyOnRef.current && "Notification" in window && Notification.permission === "granted") {
+                    new Notification(log.urgent ? "⚠️ 重要交接" : "新勤務交接", {
+                        body: `${log.time} ${log.note}`,
+                        tag: log.id
+                    });
+                }
+            };
+
+            useEffect(() => {
+                const logsRef = db.ref('reactLogs');
+                // 改用 child_added：只對「新加進來的那一筆」提醒，第一次載入舊資料不會狂跳
+                logsRef.on('child_added', (snapshot) => {
+                    const log = { id: snapshot.key, ...snapshot.val() };
+                    setLogs(prev => {
+                        const next = [log, ...prev.filter(x => x.id !== log.id)]
+                            .sort((a, b) => b.timestamp - a.timestamp);
+                        return next;
+                    });
+                    if (firstLoad.current) {
+                        seenIds.current.add(log.id);
+                        return;
+                    }
+                    if (!seenIds.current.has(log.id)) {
+                        seenIds.current.add(log.id);
+                        alertNew(log);
+                    }
+                });
+                logsRef.on('child_changed', (snapshot) => {
+                    const log = { id: snapshot.key, ...snapshot.val() };
+                    setLogs(prev => prev.map(x => x.id === log.id ? log : x));
+                });
+                logsRef.on('child_removed', (snapshot) => {
+                    setLogs(prev => prev.filter(x => x.id !== snapshot.key));
+                });
+                // 第一次載入完成後，才開始算「新資料」
+                const t = setTimeout(() => { firstLoad.current = false; }, 2000);
+                return () => { logsRef.off(); clearTimeout(t); };
+            }, []);
+
+            // 未讀數顯示在網頁標題上
+            useEffect(() => {
+                document.title = unread > 0 ? `(${unread}) 新交接！| 勤務交接簿` : "勤務交接簿 | 雲端同步 V3.2 提醒版";
+            }, [unread]);
+
+            const enableNotify = async () => {
+                if (!("Notification" in window)) { alert("這個瀏覽器不支援通知"); return; }
+                const p = await Notification.requestPermission();
+                setNotifyOn(p === "granted");
+                if (p !== "granted") alert("通知被拒絕了，請到瀏覽器設定開啟通知權限");
+            };
+
+            const addEntry = () => {
+                const note = prompt("請輸入交接事項：");
+                if (!note) return;
+                const isUrgent = confirm("這件事需要標註為「重要」嗎？");
+                const now = new Date();
+                const timeStr = `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${(now.getMinutes()<10?'0':'')+now.getMinutes()}`;
+                const newLog = {
+                    time: timeStr, note: note, urgent: isUrgent,
+                    confirmedBy: null, timestamp: firebase.database.ServerValue.TIMESTAMP
+                };
+                db.ref('reactLogs').push(newLog);
+            };
+
+            const confirmLog = (id) => {
+                const name = prompt("請輸入確認者姓名 (例如: 小黑哥)：");
+                if (name) {
+                    db.ref(`reactLogs/${id}`).update({
+                        confirmedBy: name,
+                        confirmTime: new Date().toLocaleTimeString()
+                    });
+                    setUnread(u => Math.max(0, u - 1));
+                }
+            };
+
+            const deleteLog = (id) => {
+                if (confirm("⚠️ 確定要從雲端刪除這條紀錄嗎？")) {
+                    db.ref(`reactLogs/${id}`).remove();
+                }
+            };
+
+            return (
+                <div className="p-4 max-w-xl mx-auto mb-10">
+                    {toast && (
+                        <div onClick={() => setToast(null)} className={`toast-in fixed top-0 left-0 right-0 z-50 px-4 py-3 text-center font-black text-white cursor-pointer ${toast.urgent ? 'bg-red-600' : 'bg-amber-500'}`}>
+                            {toast.urgent ? '⚠️ 重要交接：' : '🔔 新交接：'} {toast.note}
+                            <span className="block text-xs font-bold opacity-80">點一下關掉提醒</span>
+                        </div>
+                    )}
+
+                    <header className="flex justify-between items-center mb-4 border-b-2 border-slate-300 pb-4">
+                        <div>
+                            <h1 className="text-2xl font-black text-slate-800 tracking-tight">
+                                勤務交接簿
+                                {unread > 0 && <span className="ml-2 text-sm bg-red-600 text-white px-2 py-0.5 rounded-full align-middle">{unread} 則未讀</span>}
+                            </h1>
+                            <p className="text-xs text-slate-500 font-bold">CORE V3.2 CLOUD SYSTEM · 有新資料會提醒</p>
+                        </div>
+                        <button onClick={addEntry} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold shadow-md active:scale-95 transition-all text-sm">
+                            + 新增交接
+                        </button>
+                    </header>
+
+                    <div className="flex gap-2 mb-6">
+                        <button onClick={() => setSoundOn(!soundOn)} className="flex-1 py-2 rounded-lg font-bold text-sm bg-white border border-slate-300">
+                            {soundOn ? '🔔 提示音：開' : '🔕 提示音：關'}
+                        </button>
+                        <button onClick={notifyOn ? () => setNotifyOn(false) : enableNotify} className="flex-1 py-2 rounded-lg font-bold text-sm bg-white border border-slate-300">
+                            {notifyOn ? '📱 瀏覽器通知：開' : '📱 開啟瀏覽器通知'}
+                        </button>
+                        <button onClick={() => setUnread(0)} className="flex-1 py-2 rounded-lg font-bold text-sm bg-white border border-slate-300">
+                            全部已讀
+                        </button>
+                    </div>
+
+                    <div className="space-y-4">
+                        {logs.length === 0 && <p className="text-center text-slate-400 font-bold py-10">目前沒有交接紀錄</p>}
+                        {logs.map(log => (
+                            <div key={log.id} className={`duty-card p-4 relative transition-all ${log.confirmedBy ? 'confirmed-card' : ''} ${newIds.includes(log.id) ? 'new-card' : ''}`}>
+                                <button onClick={() => deleteLog(log.id)} className="absolute top-2 right-2 text-slate-300 hover:text-red-500 transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                </button>
+                                <div className="flex items-center gap-2 mb-2">
+                                    <span className="timestamp-box font-mono">{log.time}</span>
+                                    {newIds.includes(log.id) && <span className="text-[10px] bg-amber-500 text-white px-2 py-0.5 rounded font-black">🆕 新的</span>}
+                                    {log.urgent && <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded font-black animate-pulse">⚠️重要</span>}
+                                    {log.confirmedBy && <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded font-black">✓ 已閱：{log.confirmedBy}</span>}
+                                </div>
+                                <p className={`text-xl leading-relaxed pr-8 font-bold ${log.urgent ? 'text-red-600' : 'text-slate-800'} ${log.confirmedBy ? 'text-slate-400 italic' : ''}`}>
+                                    {log.note}
+                                </p>
+                                {!log.confirmedBy && (
+                                    <button onClick={() => confirmLog(log.id)} className="mt-4 w-full py-2 bg-slate-100 text-slate-500 rounded font-bold border border-dashed border-slate-300 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition-all text-sm">
+                                        🖱️ 點擊確認此項交接
+                                    </button>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    <footer className="mt-12 text-center">
+                        <p className="text-[10px] text-slate-400 font-bold tracking-[0.2em] uppercase">Security Internal Cloud Only</p>
+                        <p className="text-[10px] text-slate-400 mt-1">提醒只在頁面開著時有效；頁面關掉要推播，需要另外接 FCM，見下方說明。</p>
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>勤務交接簿 | 雲端同步 V3.1</title>
     <link rel="icon" href="IMG_0968.png">
     <link rel="apple-touch-icon" href="IMG_0968.png">
