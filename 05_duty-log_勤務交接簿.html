@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>勤務交接簿 | 雲端同步 V3.2 提醒版</title>
+    <title>勤務交接簿 | 雲端同步 V3.3 LINE 提醒版</title>
     <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
@@ -37,6 +37,10 @@
             messagingSenderId: "864846943143",
             appId: "1:864846943143:web:4cfa18cd20d2f712225c82"
         };
+
+        // Cloudflare Worker：新增交接後打這支，Worker 用 Secret 裡的 token 發 LINE 群組。
+        // 這個網址本身不含 token，公開也沒關係；Worker 只接受從你的 GitHub Pages 打來的請求。
+        const LINE_WORKER_URL = "https://lduty-log-line-notify.t931540101.workers.dev";
 
         if (!firebase.apps.length) {
             firebase.initializeApp(firebaseConfig);
@@ -124,7 +128,7 @@
 
             // 未讀數顯示在網頁標題上
             useEffect(() => {
-                document.title = unread > 0 ? `(${unread}) 新交接！| 勤務交接簿` : "勤務交接簿 | 雲端同步 V3.2 提醒版";
+                document.title = unread > 0 ? `(${unread}) 新交接！| 勤務交接簿` : "勤務交接簿 | 雲端同步 V3.3 LINE 提醒版";
             }, [unread]);
 
             const enableNotify = async () => {
@@ -145,6 +149,13 @@
                     confirmedBy: null, timestamp: firebase.database.ServerValue.TIMESTAMP
                 };
                 db.ref('reactLogs').push(newLog);
+                // V3.3 新增：打 Cloudflare Worker，Worker 再發 LINE 群組。
+                // 發 LINE 失敗也不影響存檔，所以這裡不擋、不跳錯誤。
+                fetch(LINE_WORKER_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ time: timeStr, note: note, urgent: isUrgent })
+                }).catch(() => {});
             };
 
             const confirmLog = (id) => {
@@ -179,7 +190,7 @@
                                 勤務交接簿
                                 {unread > 0 && <span className="ml-2 text-sm bg-red-600 text-white px-2 py-0.5 rounded-full align-middle">{unread} 則未讀</span>}
                             </h1>
-                            <p className="text-xs text-slate-500 font-bold">CORE V3.2 CLOUD SYSTEM · 有新資料會提醒</p>
+                            <p className="text-xs text-slate-500 font-bold">CORE V3.3 CLOUD SYSTEM · 新增交接自動發 LINE 群組</p>
                         </div>
                         <button onClick={addEntry} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold shadow-md active:scale-95 transition-all text-sm">
                             + 新增交接
@@ -227,331 +238,7 @@
 
                     <footer className="mt-12 text-center">
                         <p className="text-[10px] text-slate-400 font-bold tracking-[0.2em] uppercase">Security Internal Cloud Only</p>
-                        <p className="text-[10px] text-slate-400 mt-1">提醒只在頁面開著時有效；頁面關掉要推播，需要另外接 FCM，見下方說明。</p>
-                    </footer>
-                </div>
-            );
-        }
-
-        const root = ReactDOM.createRoot(document.getElementById('root'));
-        root.render(<App />);
-    </script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>勤務交接簿 | 雲端同步 V3.1</title>
-    <link rel="icon" href="IMG_0968.png">
-    <link rel="apple-touch-icon" href="IMG_0968.png">
-    
-    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
-        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f1f5f9; color: #1e293b; }
-        .duty-card { background: white; border-left: 8px solid #1e293b; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border-radius: 8px; }
-        .confirmed-card { background: #ecfdf5; border-left-color: #10b981; opacity: 0.9; }
-        .timestamp-box { font-size: 12px; background: #334155; color: white; padding: 2px 8px; border-radius: 4px; font-weight: bold; }
-    </style>
-</head>
-<body>
-    <div id="root"></div>
-
-    <script type="text/babel">
-        const { useState, useEffect } = React;
-
-        const firebaseConfig = {
-            apiKey: "AIzaSyB2_tKKsVT4kdW7PPkJgI907S1YdCWor48",
-            authDomain: "factor-security-d1965.firebaseapp.com",
-            databaseURL: "https://factor-security-d1965-default-rtdb.firebaseio.com",
-            projectId: "factor-security-d1965",
-            storageBucket: "factor-security-d1965.firebasestorage.app",
-            messagingSenderId: "864846943143",
-            appId: "1:864846943143:web:4cfa18cd20d2f712225c82"
-        };
-
-        if (!firebase.apps.length) {
-            firebase.initializeApp(firebaseConfig);
-        }
-        const db = firebase.database();
-
-        function App() {
-            const [logs, setLogs] = useState([]);
-
-            useEffect(() => {
-                const logsRef = db.ref('reactLogs');
-                logsRef.on('value', (snapshot) => {
-                    const data = snapshot.val();
-                    if (data) {
-                        const list = Object.keys(data).map(key => ({
-                            id: key,
-                            ...data[key]
-                        })).sort((a, b) => b.timestamp - a.timestamp);
-                        setLogs(list);
-                    } else {
-                        setLogs([]);
-                    }
-                });
-                return () => logsRef.off();
-            }, []);
-
-            const addEntry = () => {
-                const note = prompt("請輸入交接事項：");
-                if (!note) return;
-                const isUrgent = confirm("這件事需要標註為「重要」嗎？");
-                
-                const now = new Date();
-                const timeStr = `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${(now.getMinutes()<10?'0':'')+now.getMinutes()}`;
-                
-                const newLog = {
-                    time: timeStr,
-                    note: note,
-                    urgent: isUrgent,
-                    confirmedBy: null,
-                    timestamp: firebase.database.ServerValue.TIMESTAMP
-                };
-                db.ref('reactLogs').push(newLog);
-            };
-
-            const confirmLog = (id) => {
-                const name = prompt("請輸入確認者姓名 (例如: 小黑哥)：");
-                if(name) {
-                    db.ref(`reactLogs/${id}`).update({
-                        confirmedBy: name,
-                        confirmTime: new Date().toLocaleTimeString()
-                    });
-                }
-            };
-
-            const deleteLog = (id) => {
-                if(confirm("⚠️ 確定要從雲端刪除這條紀錄嗎？")) {
-                    db.ref(`reactLogs/${id}`).remove();
-                }
-            };
-
-            return (
-                <div className="p-4 max-w-xl mx-auto mb-10">
-                    <header className="flex justify-between items-center mb-8 border-b-2 border-slate-300 pb-4">
-                        <div>
-                            <h1 className="text-2xl font-black text-slate-800 tracking-tight">勤務交接簿</h1>
-                            <p className="text-xs text-slate-500 font-bold">CORE V3.1 CLOUD SYSTEM</p>
-                        </div>
-                        <button onClick={addEntry} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold shadow-md active:scale-95 transition-all text-sm">
-                            + 新增交接
-                        </button>
-                    </header>
-
-                    <div className="space-y-4">
-                        {logs.map(log => (
-                            <div key={log.id} className={`duty-card p-4 relative transition-all ${log.confirmedBy ? 'confirmed-card' : ''}`}>
-                                <button onClick={() => deleteLog(log.id)} className="absolute top-2 right-2 text-slate-300 hover:text-red-500 transition-colors">
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                    </svg>
-                                </button>
-
-                                <div className="flex items-center gap-2 mb-2">
-                                    <span className="timestamp-box font-mono">{log.time}</span>
-                                    {log.urgent && (
-                                        <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded font-black animate-pulse">⚠️重要</span>
-                                    )}
-                                    {log.confirmedBy && (
-                                        <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded font-black">✓ 已閱：{log.confirmedBy}</span>
-                                    )}
-                                </div>
-                                
-                                <p className={`text-xl leading-relaxed pr-8 font-bold ${log.urgent ? 'text-red-600' : 'text-slate-800'} ${log.confirmedBy ? 'text-slate-400 italic' : ''}`}>
-                                    {log.note}
-                                </p>
-
-                                {!log.confirmedBy && (
-                                    <button 
-                                        onClick={() => confirmLog(log.id)}
-                                        className="mt-4 w-full py-2 bg-slate-100 text-slate-500 rounded font-bold border border-dashed border-slate-300 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition-all text-sm"
-                                    >
-                                        🖱️ 點擊確認此項交接
-                                    </button>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-
-                    <footer className="mt-12 text-center">
-                        <p className="text-[10px] text-slate-400 font-bold tracking-[0.2em] uppercase">Security Internal Cloud Only</p>
-                    </footer>
-                </div>
-            );
-        }
-
-        const root = ReactDOM.createRoot(document.getElementById('root'));
-        root.render(<App />);
-    </script>
-</body>
-</html>
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>勤務交接簿 | 雲端同步 V3.1</title>
-    
-    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
-        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f1f5f9; color: #1e293b; }
-        .duty-card { background: white; border-left: 8px solid #1e293b; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border-radius: 8px; }
-        .confirmed-card { background: #ecfdf5; border-left-color: #10b981; opacity: 0.9; }
-        .timestamp-box { font-size: 12px; background: #334155; color: white; padding: 2px 8px; border-radius: 4px; font-weight: bold; }
-    </style>
-</head>
-<body>
-    <div id="root"></div>
-
-    <script type="text/babel">
-        const { useState, useEffect } = React;
-
-        // Firebase 配置
-        const firebaseConfig = {
-            apiKey: "AIzaSyB2_tKKsVT4kdW7PPkJgI907S1YdCWor48",
-            authDomain: "factor-security-d1965.firebaseapp.com",
-            databaseURL: "https://factor-security-d1965-default-rtdb.firebaseio.com",
-            projectId: "factor-security-d1965",
-            storageBucket: "factor-security-d1965.firebasestorage.app",
-            messagingSenderId: "864846943143",
-            appId: "1:864846943143:web:4cfa18cd20d2f712225c82"
-        };
-
-        if (!firebase.apps.length) {
-            firebase.initializeApp(firebaseConfig);
-        }
-        const db = firebase.database();
-
-        function App() {
-            const [logs, setLogs] = useState([]);
-
-            // 即時監聽雲端數據
-            useEffect(() => {
-                const logsRef = db.ref('reactLogs');
-                logsRef.on('value', (snapshot) => {
-                    const data = snapshot.val();
-                    if (data) {
-                        const list = Object.keys(data).map(key => ({
-                            id: key,
-                            ...data[key]
-                        })).sort((a, b) => b.timestamp - a.timestamp); // 按時間倒序排列
-                        setLogs(list);
-                    } else {
-                        setLogs([]);
-                    }
-                });
-                return () => logsRef.off();
-            }, []);
-
-            // 新增交接事項
-            const addEntry = () => {
-                const note = prompt("請輸入交接事項：");
-                if (!note) return;
-                const isUrgent = confirm("這件事需要標註為「重要」嗎？");
-                
-                const now = new Date();
-                const timeStr = `${now.getMonth()+1}/${now.getDate()} ${now.getHours()}:${(now.getMinutes()<10?'0':'')+now.getMinutes()}`;
-                
-                const newLog = {
-                    time: timeStr,
-                    note: note,
-                    urgent: isUrgent,
-                    confirmedBy: null, // 預設未確認
-                    timestamp: firebase.database.ServerValue.TIMESTAMP
-                };
-                db.ref('reactLogs').push(newLog);
-            };
-
-            // 執行簽署確認
-            const confirmLog = (id) => {
-                const name = prompt("請輸入確認者姓名 (例如: 小黑哥)：");
-                if(name) {
-                    db.ref(`reactLogs/${id}`).update({
-                        confirmedBy: name,
-                        confirmTime: new Date().toLocaleTimeString()
-                    });
-                }
-            };
-
-            // 刪除紀錄
-            const deleteLog = (id) => {
-                if(confirm("⚠️ 確定要從雲端刪除這條紀錄嗎？")) {
-                    db.ref(`reactLogs/${id}`).remove();
-                }
-            };
-
-            return (
-                <div className="p-4 max-w-xl mx-auto mb-10">
-                    <header className="flex justify-between items-center mb-8 border-b-2 border-slate-300 pb-4">
-                        <div>
-                            <h1 className="text-2xl font-black text-slate-800 tracking-tight">勤務交接簿</h1>
-                            <p className="text-xs text-slate-500 font-bold">CORE V3.1 CLOUD SYSTEM</p>
-                        </div>
-                        <button onClick={addEntry} className="bg-slate-800 text-white px-4 py-2 rounded-lg font-bold shadow-md active:scale-95 transition-all">
-                            + 新增交接
-                        </button>
-                    </header>
-
-                    <div className="space-y-4">
-                        {logs.map(log => (
-                            <div key={log.id} className={`duty-card p-4 relative transition-all ${log.confirmedBy ? 'confirmed-card' : ''}`}>
-                                
-                                {/* 刪除按鈕 */}
-                                <button onClick={() => deleteLog(log.id)} className="absolute top-2 right-2 text-slate-300 hover:text-red-500 transition-colors">
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                    </svg>
-                                </button>
-
-                                {/* 頂部標籤 */}
-                                <div className="flex items-center gap-2 mb-2">
-                                    <span className="timestamp-box font-mono">{log.time}</span>
-                                    {log.urgent && (
-                                        <span className="text-[10px] bg-red-600 text-white px-2 py-0.5 rounded font-black animate-pulse">⚠️重要</span>
-                                    )}
-                                    {log.confirmedBy && (
-                                        <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded font-black">✓ 已閱：{log.confirmedBy}</span>
-                                    )}
-                                </div>
-                                
-                                {/* 內容主體 */}
-                                <p className={`text-xl leading-relaxed pr-8 font-bold ${log.urgent ? 'text-red-600' : 'text-slate-800'} ${log.confirmedBy ? 'text-slate-400 italic' : ''}`}>
-                                    {log.note}
-                                </p>
-
-                                {/* 電子簽章按鈕 */}
-                                {!log.confirmedBy && (
-                                    <button 
-                                        onClick={() => confirmLog(log.id)}
-                                        className="mt-4 w-full py-2 bg-slate-100 text-slate-500 rounded font-bold border border-dashed border-slate-300 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 transition-all"
-                                    >
-                                        🖱️ 點擊確認此項交接
-                                    </button>
-                                )}
-                            </div>
-                        ))}
-                    </div>
-
-                    <footer className="mt-12 text-center">
-                        <p className="text-[10px] text-slate-400 font-bold tracking-[0.2em] uppercase">Security Internal Cloud Only</p>
+                        <p className="text-[10px] text-slate-400 mt-1">新增交接會自動發 LINE 群組（Cloudflare Worker）；提醒只在頁面開著時有效。</p>
                     </footer>
                 </div>
             );
