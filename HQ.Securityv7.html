@@ -3,84 +3,99 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>M-SECURITY HQ V8.4 | COMMAND CENTER</title>
+    <title>M-SECURITY HQ | 台灣精銳指揮中心</title>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
-        :root { --cyan: #00f2ff; --warn: #ff4d4f; --bg: #050505; --gold: #f1c40f; --green: #2ecc71; --purple: #a855f7; }
-        body { background: var(--bg); color: white; font-family: -apple-system, "Microsoft JhengHei", sans-serif; margin: 0; padding: 0; }
-        body::before { content: ""; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.1) 50%), linear-gradient(90deg, rgba(255,0,0,0.03), rgba(0,255,0,0.01), rgba(0,0,255,0.03)); z-index: -1; background-size: 100% 2px, 3px 100%; pointer-events: none; }
-        .hq-header { background: #000; padding: 16px; text-align: center; border-bottom: 2px solid var(--cyan); }
-        .hq-logo { width: 120px; height: auto; filter: drop-shadow(0 0 8px var(--cyan)); }
-        .status-bar { display: flex; justify-content: center; gap: 8px; padding: 10px; background: #111; border-bottom: 1px solid #333; flex-wrap: wrap; }
-        .status-box { background: #000; border: 1px solid #222; padding: 5px 10px; border-radius: 4px; font-size: 11px; text-align: center; min-width: 72px; }
-        .status-val { display: block; font-size: 15px; font-weight: bold; color: var(--cyan); }
-        .blink { animation: blinker 1.5s linear infinite; }
-        @keyframes blinker { 50% { opacity: 0.3; } }
-        nav { display: flex; background: #111; overflow-x: auto; border-bottom: 1px solid #222; }
-        .tab { flex: 1; padding: 13px 10px; text-align: center; cursor: pointer; color: #666; font-weight: bold; white-space: nowrap; font-size: 13px; }
-        .tab.active { color: var(--cyan); background: #1a1a1a; border-bottom: 2px solid var(--cyan); }
-        .content { padding: 15px; display: none; max-width: 1200px; margin: 0 auto; }
-        .content.active { display: block; }
-        .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
-        .monitor-card { background: #111; border: 1px solid #333; border-radius: 8px; padding: 14px; height: 440px; display: flex; flex-direction: column; }
-        .card-header { border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 10px; font-weight: bold; color: var(--cyan); display: flex; justify-content: space-between; }
-        .scroll-list { flex: 1; overflow-y: auto; font-size: 13px; }
-        .input-group { background: #111; border: 1px dashed var(--cyan); padding: 15px; border-radius: 8px; margin-bottom: 20px; }
-        input[type=text], input[type=password] { width: 100%; padding: 10px; background: #000; border: 1px solid #444; color: #fff; margin-bottom: 8px; border-radius: 4px; box-sizing: border-box; font-size: 14px; }
-        .btn { padding: 12px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 5px; font-size: 14px; }
-        .btn-cyan { background: var(--cyan); color: #000; }
-        .btn-full { width: 100%; }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; }
-        th { background: #1a1a1a; color: var(--cyan); padding: 8px; text-align: left; }
-        td { padding: 10px 8px; border-bottom: 1px solid #222; word-break: break-word; }
-        .entry { padding: 8px; border-bottom: 1px solid #222; }
-        .time { color: var(--cyan); font-size: 11px; }
-        .visitor-active { border-left: 4px solid var(--green); margin-bottom: 5px; background: rgba(46,204,113,0.05); }
-        .handover-item { border-left: 4px solid var(--gold); margin-bottom: 5px; background: rgba(241,196,15,0.05); }
-
-        /* ── 匯入功能區專屬樣式 ── */
-        .import-section { background: #0a0a0a; border: 1px solid #333; border-radius: 8px; padding: 16px; margin-bottom: 25px; }
-        .import-title { color: var(--purple); font-weight: bold; font-size: 15px; margin-bottom: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-bottom: 1px solid #222; padding-bottom: 10px; }
-        .import-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 15px; }
-        .import-card { background: #111; border: 1px dashed #444; border-radius: 6px; padding: 15px; transition: border-color 0.3s; }
-        .import-card:hover { border-color: var(--purple); }
-        .import-card-title { font-size: 12px; color: #aaa; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
-        .import-card-title span { color: var(--purple); font-weight: bold; font-size: 13px; }
-        .csv-format { background: #000; border: 1px solid #222; border-radius: 4px; padding: 8px; font-size: 11px; color: #888; font-family: monospace; margin-bottom: 10px; line-height: 1.6; }
-        .csv-format b { color: var(--gold); }
-        .file-drop { border: 2px dashed #333; border-radius: 6px; padding: 18px; text-align: center; cursor: pointer; transition: 0.3s; position: relative; }
-        .file-drop:hover, .file-drop.dragover { border-color: var(--purple); background: rgba(168,85,247,0.05); }
-        .file-drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
-        .file-drop-icon { font-size: 24px; margin-bottom: 6px; }
-        .file-drop-text { font-size: 12px; color: #666; }
-        .file-drop-name { font-size: 12px; color: var(--cyan); margin-top: 5px; min-height: 16px; }
-        .import-btn { width: 100%; padding: 10px; background: var(--purple); color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 10px; font-size: 13px; transition: 0.2s; }
-        .import-btn:hover { background: #9333ea; }
-        .import-btn:disabled { background: #444; cursor: not-allowed; }
-        .progress-bar { height: 4px; background: #222; border-radius: 2px; margin-top: 8px; overflow: hidden; display: none; }
-        .progress-fill { height: 100%; background: var(--purple); border-radius: 2px; transition: width 0.3s; width: 0%; }
-        .import-log { margin-top: 15px; background: #000; border: 1px solid #222; border-radius: 4px; padding: 10px; font-size: 11px; font-family: monospace; max-height: 150px; overflow-y: auto; display: none; }
-        .log-ok { color: var(--green); }
-        .log-warn { color: var(--gold); }
-        .log-err { color: var(--warn); }
-        .template-btn { font-size: 11px; color: var(--cyan); background: none; border: 1px solid #333; border-radius: 3px; padding: 3px 8px; cursor: pointer; margin-left: auto; }
-        .template-btn:hover { border-color: var(--cyan); }
-        .summary-bar { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-        .summary-tag { font-size: 11px; padding: 3px 10px; border-radius: 20px; background: #111; border: 1px solid #333; }
+        /* M-SECURITY HQ 修正版 2026-12-26：框架改成警衛專用 — 乾淨、清楚、字大，不再是黑底霓虹科技風 */
+        :root { --navy:#1e3a8a; --navy-d:#172554; --blue:#2c7ce6; --bg:#eaf1f9; --card:#ffffff; --text:#1e293b; --muted:#64748b; --border:#cbd5e1; --green:#15803d; --gold:#b45309; --red:#dc2626; --purple:#7e22ce; }
+        * { box-sizing:border-box; }
+        body { background:var(--bg); color:var(--text); font-family:-apple-system,"Microsoft JhengHei",sans-serif; margin:0; padding:0; }
+        /* 登入 */
+        #login-gate { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; }
+        .login-card { background:#fff; width:100%; max-width:380px; padding:28px 20px; border-radius:12px; border:2px solid var(--navy); box-shadow:0 10px 30px rgba(0,0,0,.12); text-align:center; }
+        /* 頂部 */
+        .hq-header { background:var(--navy); color:#fff; padding:16px; text-align:center; }
+        .hq-header .t { font-weight:900; letter-spacing:2px; font-size:20px; }
+        .hq-header .s { font-size:13px; color:#bfdbfe; margin-top:4px; }
+        .status-bar { display:flex; justify-content:center; gap:8px; padding:10px; background:#fff; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+        .status-box { background:#f8fafc; border:1px solid var(--border); padding:6px 12px; border-radius:6px; font-size:12px; text-align:center; min-width:80px; color:var(--muted); }
+        .status-val { display:block; font-size:18px; font-weight:bold; color:var(--navy); }
+        nav { display:flex; background:#fff; overflow-x:auto; border-bottom:2px solid var(--border); }
+        .tab { flex:1; padding:13px 10px; text-align:center; cursor:pointer; color:var(--muted); font-weight:bold; white-space:nowrap; font-size:14px; border-bottom:3px solid transparent; }
+        .tab.active { color:var(--navy); background:#eff6ff; border-bottom-color:var(--blue); }
+        .content { padding:15px; display:none; max-width:1200px; margin:0 auto; }
+        .content.active { display:block; }
+        .dashboard-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; }
+        .monitor-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px; height:440px; display:flex; flex-direction:column; box-shadow:0 2px 5px rgba(0,0,0,.05); }
+        .card-header { border-bottom:2px solid #eef2f8; padding-bottom:10px; margin-bottom:10px; font-weight:bold; color:var(--navy); display:flex; justify-content:space-between; }
+        .scroll-list { flex:1; overflow-y:auto; font-size:14px; }
+        .input-group { background:var(--card); border:2px solid var(--blue); padding:15px; border-radius:10px; margin-bottom:20px; }
+        input[type=text], input[type=password] { width:100%; padding:11px; background:#fff; border:1px solid var(--border); color:var(--text); margin-bottom:8px; border-radius:6px; font-size:15px; }
+        .btn { padding:12px; border:none; border-radius:6px; font-weight:bold; cursor:pointer; margin-top:5px; font-size:15px; }
+        .btn-blue { background:var(--blue); color:#fff; }
+        .btn-gold { background:#f59e0b; color:#000; }
+        .btn-full { width:100%; }
+        .btn-danger { background:var(--red); color:#fff; border:none; padding:5px 10px; border-radius:4px; font-size:12px; cursor:pointer; }
+        table { width:100%; border-collapse:collapse; font-size:14px; background:#fff; }
+        th { background:#eff6ff; color:var(--navy); padding:10px 8px; text-align:left; }
+        td { padding:10px 8px; border-bottom:1px solid #e2e8f0; word-break:break-word; }
+        .entry { padding:10px; border-bottom:1px solid #e2e8f0; }
+        .time { color:var(--blue); font-size:12px; }
+        .visitor-active { border-left:4px solid var(--green); margin-bottom:5px; background:#f0fdf4; }
+        .handover-item { border-left:4px solid #f59e0b; margin-bottom:5px; background:#fffbeb; }
+        .import-section { background:#fff; border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:25px; }
+        .import-title { color:var(--purple); font-weight:bold; font-size:16px; margin-bottom:15px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; border-bottom:1px solid #e2e8f0; padding-bottom:10px; }
+        .import-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:15px; }
+        .import-card { background:#f8fafc; border:1px dashed #94a3b8; border-radius:8px; padding:15px; }
+        .import-card-title { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; align-items:center; gap:6px; }
+        .import-card-title span { color:var(--purple); font-weight:bold; font-size:14px; }
+        .csv-format { background:#fff; border:1px solid var(--border); border-radius:4px; padding:8px; font-size:12px; color:var(--muted); font-family:monospace; margin-bottom:10px; line-height:1.6; }
+        .csv-format b { color:var(--gold); }
+        .file-drop { border:2px dashed #94a3b8; border-radius:6px; padding:18px; text-align:center; cursor:pointer; position:relative; background:#fff; }
+        .file-drop:hover, .file-drop.dragover { border-color:var(--purple); background:#faf5ff; }
+        .file-drop input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+        .file-drop-name { font-size:12px; color:var(--blue); margin-top:5px; min-height:16px; }
+        .import-btn { width:100%; padding:10px; background:var(--purple); color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer; margin-top:10px; font-size:14px; }
+        .import-btn:hover { background:#6b21a8; }
+        .import-btn:disabled { background:#94a3b8; cursor:not-allowed; }
+        .progress-bar { height:6px; background:#e2e8f0; border-radius:3px; margin-top:8px; overflow:hidden; display:none; }
+        .progress-fill { height:100%; background:var(--purple); transition:width .3s; width:0%; }
+        .import-log { margin-top:15px; background:#0f172a; color:#e2e8f0; border-radius:6px; padding:10px; font-size:12px; font-family:monospace; max-height:150px; overflow-y:auto; display:none; }
+        .log-ok { color:#4ade80; } .log-warn { color:#facc15; } .log-err { color:#f87171; }
+        .template-btn { font-size:12px; color:var(--blue); background:none; border:1px solid var(--border); border-radius:4px; padding:3px 8px; cursor:pointer; margin-left:auto; }
+        .summary-bar { display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
+        .summary-tag { font-size:12px; padding:4px 12px; border-radius:20px; background:#f8fafc; border:1px solid var(--border); }
+        .note { font-size:12px; color:var(--muted); }
     </style>
 </head>
 <body>
+
+    <div id="login-gate">
+        <div style="text-align:center; margin-bottom:20px;">
+            <h1 style="font-size:32px; font-weight:900; color:var(--navy); letter-spacing:3px; margin:0;">台灣精銳</h1>
+            <h2 style="font-size:16px; color:#334155; margin:6px 0 0;">M-SECURITY HQ 指揮中心</h2>
+        </div>
+        <div class="login-card">
+            <h3 style="color:var(--navy); margin:0 0 16px;">指揮中心登入</h3>
+            <input type="text" id="hqName" placeholder="管理員姓名">
+            <input type="password" id="hqPwd" placeholder="授權碼／密碼">
+            <button class="btn btn-blue btn-full" onclick="handleHqLogin()">進入指揮中心</button>
+            <p class="note">只有在 guard_accounts 設了管理員權限（admin: true）的人才能進。第一次使用，請先在 Firebase 的 guard_accounts 底下，自己的帳號加一個欄位 admin，值設 true。</p>
+        </div>
+    </div>
+
+    <div id="main-system" style="display:none">
     <div class="hq-header">
-        <img src="IMG_1096.jpeg" class="hq-logo" alt="HQ Logo" onerror="this.style.display='none'">
-        <div style="color:var(--cyan); font-weight:900; letter-spacing:2px; font-size:18px;">M-SECURITY HQ COMMAND <span style="font-size:11px;color:#555">V8.4</span></div>
+        <div class="t">台灣精銳　M-SECURITY HQ</div>
+        <div class="s">指揮中心 ｜ <span id="hqUser">---</span>　<button onclick="hqLogout()" style="background:#fff;color:var(--navy);border:none;border-radius:4px;padding:3px 10px;font-weight:bold;cursor:pointer;">登出</button></div>
     </div>
     <div class="status-bar">
-        <div class="status-box">NETWORK <span class="status-val blink" style="color:var(--green)">ONLINE</span></div>
-        <div class="status-box">ON-SITE <span id="count-visitor" class="status-val" style="color:var(--green)">0</span></div>
+        <div class="status-box">場內訪客 <span id="count-visitor" class="status-val" style="color:var(--green)">0</span></div>
         <div class="status-box">VIP <span id="count-vip" class="status-val" style="color:var(--gold)">0</span></div>
-        <div class="status-box">GUARDS <span id="count-guards" class="status-val">0</span></div>
+        <div class="status-box">值勤人員 <span id="count-guards" class="status-val">0</span></div>
+        <div class="status-box">連線狀態 <span class="status-val" style="color:var(--green);font-size:14px;">● 正常</span></div>
     </div>
     <nav>
         <div class="tab active" onclick="switchTab('dashboard',this)">回報監控</div>
@@ -90,21 +105,19 @@
         <div class="tab" onclick="switchTab('search-logs',this)">查詢日誌</div>
     </nav>
 
-    <!-- 回報監控 -->
     <div id="dashboard" class="content active">
         <div class="dashboard-grid">
             <div class="monitor-card">
-                <div class="card-header">📋 即時訪客登記監控 <span style="font-size:10px;color:var(--green)">LIVE</span></div>
+                <div class="card-header">📋 即時訪客登記監控 <span style="font-size:12px;color:var(--green)">LIVE</span></div>
                 <div id="visitor-monitor" class="scroll-list">讀取數據中...</div>
             </div>
             <div class="monitor-card">
-                <div class="card-header">📢 勤務交接日誌 <span style="font-size:10px;color:var(--gold)">UPDATE</span></div>
+                <div class="card-header">📢 勤務交接日誌 <span style="font-size:12px;color:var(--gold)">UPDATE</span></div>
                 <div id="handover-monitor" class="scroll-list">讀取數據中...</div>
             </div>
         </div>
     </div>
 
-    <!-- 員工資料輸入 -->
     <div id="manage" class="content">
         <div class="input-group">
             <input type="text" id="eID" placeholder="工號 / 編號">
@@ -112,9 +125,10 @@
             <input type="text" id="ePlate" placeholder="車牌">
             <input type="text" id="eReason" placeholder="單位 / 備註">
             <div style="display:flex;gap:10px;">
-                <button class="btn btn-cyan btn-full" onclick="save('employee_list')">部署員工</button>
-                <button class="btn btn-full" style="background:var(--gold);color:#000;font-weight:bold;" onclick="save('vip_list')">部署 VIP</button>
+                <button class="btn btn-blue btn-full" onclick="save('employee_list')">部署員工</button>
+                <button class="btn btn-gold btn-full" onclick="save('vip_list')">部署 VIP</button>
             </div>
+            <p class="note">工號打重複會先提醒你，不會直接蓋掉舊的那筆。</p>
         </div>
         <table>
             <thead><tr><th>類型</th><th>姓名/車牌</th><th>單位備註</th><th>操作</th></tr></thead>
@@ -122,101 +136,68 @@
         </table>
     </div>
 
-    <!-- 前端人員授權 -->
     <div id="auth" class="content">
         <div class="input-group">
-            <div style="color:var(--cyan);margin-bottom:10px;font-weight:bold;">🛡️ 新增值勤人員授權</div>
+            <div style="color:var(--navy);margin-bottom:10px;font-weight:bold;">🛡️ 新增值勤人員授權</div>
             <input type="text" id="gName" placeholder="弟兄姓名 (將作為登入帳號)">
             <input type="text" id="gPwd" placeholder="設定登入密碼">
-            <button class="btn btn-cyan btn-full" onclick="addGuard()">核發通行權限</button>
+            <button class="btn btn-blue btn-full" onclick="addGuard()">核發通行權限</button>
         </div>
         <table>
-            <thead><tr><th>授權人員</th><th>設定密碼</th><th>操作</th></tr></thead>
+            <thead><tr><th>授權人員</th><th>密碼</th><th>管理員</th><th>操作</th></tr></thead>
             <tbody id="authTableBody"></tbody>
         </table>
+        <p class="note">密碼不會顯示出來，只顯示「已設定」。要改密碼就重新核發一次；要讓一個人能進指揮中心，在 Firebase 把他帳號的 admin 改成 true。</p>
     </div>
 
-    <!-- 批次匯入頁面 -->
     <div id="import" class="content">
         <div class="import-section">
             <div class="import-title">📥 批次匯入系統
-                <span style="font-size:11px;color:#666;font-weight:normal;">— 支援 .xlsx / .xls / .csv 直接上傳，無需轉檔</span>
+                <span style="font-size:12px;color:#666;font-weight:normal;">— 支援 .xlsx / .xls / .csv 直接上傳，無需轉檔</span>
             </div>
-
             <div class="import-grid">
-                <!-- 員工名單 -->
                 <div class="import-card">
-                    <div class="import-card-title">
-                        <span>👤 員工名單</span> employee_list
-                        <button class="template-btn" onclick="downloadTemplate('employee')">⬇ 範本</button>
-                    </div>
-                    <div class="csv-format">
-                        欄位：<b>員編, 姓名, 部門, 車牌號碼</b><br>
-                        範例：D01762,王小明,資訊部,ABC-1234
-                    </div>
+                    <div class="import-card-title"><span>👤 員工名單</span> employee_list <button class="template-btn" onclick="downloadTemplate('employee')">⬇ 範本</button></div>
+                    <div class="csv-format">欄位：<b>員編, 姓名, 部門, 車牌號碼</b><br>範例：D01762,王小明,資訊部,ABC-1234</div>
                     <div class="file-drop" id="drop-employee">
-                        <div class="file-drop-icon">📂</div>
-                        <div class="file-drop-text">點擊或拖曳 Excel / CSV 檔案</div>
+                        <div style="font-size:24px;margin-bottom:6px;">📂</div>
+                        <div style="font-size:12px;color:#666;">點擊或拖曳 Excel / CSV 檔案</div>
                         <div class="file-drop-name" id="name-employee">尚未選擇檔案</div>
                         <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(this,'employee')">
                     </div>
                     <div class="progress-bar" id="pb-employee"><div class="progress-fill" id="pf-employee"></div></div>
                     <button class="import-btn" id="btn-employee" onclick="importData('employee')" disabled>🚀 一鍵匯入 Firebase</button>
                 </div>
-
-                <!-- VIP 名單 -->
                 <div class="import-card">
-                    <div class="import-card-title">
-                        <span style="color:var(--gold)">⭐ VIP 名單</span> vip_list
-                        <button class="template-btn" onclick="downloadTemplate('vip')">⬇ 範本</button>
-                    </div>
-                    <div class="csv-format">
-                        欄位：<b>員編, 姓名, 部門, 車牌號碼</b><br>
-                        範例：V001,陳董事長,董事會,XYZ-9999
-                    </div>
+                    <div class="import-card-title"><span style="color:var(--gold)">⭐ VIP 名單</span> vip_list <button class="template-btn" onclick="downloadTemplate('vip')">⬇ 範本</button></div>
+                    <div class="csv-format">欄位：<b>員編, 姓名, 部門, 車牌號碼</b><br>範例：V001,陳董事長,董事會,XYZ-9999</div>
                     <div class="file-drop" id="drop-vip">
-                        <div class="file-drop-icon">📂</div>
-                        <div class="file-drop-text">點擊或拖曳 Excel / CSV 檔案</div>
+                        <div style="font-size:24px;margin-bottom:6px;">📂</div>
+                        <div style="font-size:12px;color:#666;">點擊或拖曳 Excel / CSV 檔案</div>
                         <div class="file-drop-name" id="name-vip">尚未選擇檔案</div>
                         <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(this,'vip')">
                     </div>
                     <div class="progress-bar" id="pb-vip"><div class="progress-fill" id="pf-vip"></div></div>
                     <button class="import-btn" id="btn-vip" onclick="importData('vip')" disabled>🚀 一鍵匯入 Firebase</button>
                 </div>
-
-                <!-- 值勤人員帳號 -->
                 <div class="import-card">
-                    <div class="import-card-title">
-                        <span style="color:var(--cyan)">🛡️ 值勤帳號</span> guard_accounts
-                        <button class="template-btn" onclick="downloadTemplate('guard')">⬇ 範本</button>
-                    </div>
-                    <div class="csv-format">
-                        欄位：<b>姓名, 密碼</b><br>
-                        範例：張大雄,pass1234
-                    </div>
+                    <div class="import-card-title"><span style="color:var(--blue)">🛡️ 值勤帳號</span> guard_accounts <button class="template-btn" onclick="downloadTemplate('guard')">⬇ 範本</button></div>
+                    <div class="csv-format">欄位：<b>姓名, 密碼</b><br>範例：張大雄,pass1234</div>
                     <div class="file-drop" id="drop-guard">
-                        <div class="file-drop-icon">📂</div>
-                        <div class="file-drop-text">點擊或拖曳 Excel / CSV 檔案</div>
+                        <div style="font-size:24px;margin-bottom:6px;">📂</div>
+                        <div style="font-size:12px;color:#666;">點擊或拖曳 Excel / CSV 檔案</div>
                         <div class="file-drop-name" id="name-guard">尚未選擇檔案</div>
                         <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(this,'guard')">
                     </div>
                     <div class="progress-bar" id="pb-guard"><div class="progress-fill" id="pf-guard"></div></div>
                     <button class="import-btn" id="btn-guard" onclick="importData('guard')" disabled>🚀 一鍵匯入 Firebase</button>
                 </div>
-
-                <!-- 訪客日誌 -->
                 <div class="import-card">
-                    <div class="import-card-title">
-                        <span style="color:var(--green)">📋 訪客日誌</span> visitor_logs
-                        <button class="template-btn" onclick="downloadTemplate('visitor')">⬇ 範本</button>
-                    </div>
-                    <div class="csv-format">
-                        欄位：<b>姓名, 人數, 公司, 事由, 進場時間</b><br>
-                        範例：李訪客,2,ABC公司,洽公,2026/03/24 09:00
-                    </div>
+                    <div class="import-card-title"><span style="color:var(--green)">📋 訪客日誌</span> visitor_logs <button class="template-btn" onclick="downloadTemplate('visitor')">⬇ 範本</button></div>
+                    <div class="csv-format">欄位：<b>姓名, 人數, 公司, 事由, 進場時間</b><br>範例：李訪客,2,ABC公司,洽公,2026/03/24 09:00</div>
                     <div class="file-drop" id="drop-visitor">
-                        <div class="file-drop-icon">📂</div>
-                        <div class="file-drop-text">點擊或拖曳 Excel / CSV 檔案</div>
+                        <div style="font-size:24px;margin-bottom:6px;">📂</div>
+                        <div style="font-size:12px;color:#666;">點擊或拖曳 Excel / CSV 檔案</div>
                         <div class="file-drop-name" id="name-visitor">尚未選擇檔案</div>
                         <input type="file" accept=".xlsx,.xls,.csv" onchange="handleFile(this,'visitor')">
                     </div>
@@ -224,32 +205,32 @@
                     <button class="import-btn" id="btn-visitor" onclick="importData('visitor')" disabled>🚀 一鍵匯入 Firebase</button>
                 </div>
             </div>
-
             <div id="import-log" class="import-log"></div>
             <div id="import-summary" class="summary-bar"></div>
         </div>
     </div>
 
-    <!-- 查詢日誌 -->
     <div id="search-logs" class="content">
         <div id="logFeed" class="scroll-list">等待日誌傳輸...</div>
     </div>
+    </div>
 
 <script>
-    const REQUIRE_HQ_PIN = true;
-    const HQ_PIN = "8888";
-
-    if (REQUIRE_HQ_PIN && sessionStorage.getItem("m_hq_auth") !== "ok") {
-        const inputPin = prompt("請輸入指揮中心管理密碼：");
-        if (inputPin !== HQ_PIN) {
-            document.body.innerHTML = `<div style="padding:40px;text-align:center;color:#ff4d4f;font-weight:bold;">⛔ 存取拒絕：密碼錯誤，請重新整理再試。</div>`;
-            throw new Error("Unauthorized");
-        }
-        sessionStorage.setItem("m_hq_auth", "ok");
-    }
+    // M-SECURITY HQ 修正版 2026-12-26
+    // 框架改成警衛專用：白底、深藍、字大、按鈕清楚，不再是黑底霓虹科技風；Logo 改成文字，不再依賴 IMG_1096.jpeg
+    // 修了：1) 8888 寫死密碼拿掉，改成姓名+授權碼登入，對 guard_accounts 驗證，而且帳號要有 admin:true 才能進指揮中心
+    //       2) apiKey 統一用 M-Security 那份（I907…），跟後台原本的 I9O7… 不一樣，有一份打錯字，先用 M-Security 那組，若連不上請去 Firebase 後台核對真正的 apiKey
+    //       3) 人員授權表不再顯示明文密碼，只顯示「已設定」；要改密碼就重新核發
+    //       4) 交接日誌不再顯示不存在的 d.user，改顯示簽署人 confirmedBy，沒簽就顯示「尚未簽署」
+    //       5) 訪客、交接、查詢日誌、員工表、授權表全部跳脫，不怕名字打到引號壞掉
+    //       6) 部署員工工號重複會先提醒，不再直接蓋掉  7) CSV 改成真的解析引號欄位，欄位裡有逗號不會切錯
+    //       8) 訪客匯入補上 leaveTime、recorder、timestamp  9) 加了登出按鈕，登入狀態只存在這次開的分頁
+    // 注意：apiKey 本來就是寫在網頁裡的公開設定，真正擋人的是 Firebase 資料庫規則；正式給全部人用之前，規則要收緊。
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+    function safeKey(str){ return String(str || "").trim().replace(/[.#$\[\]\/]/g, "_"); }
 
     const firebaseConfig = {
-        apiKey: "AIzaSyB2_tKKsVT4kdW7PPkJgI9O7S1YdCWor48",
+        apiKey: "AIzaSyB2_tKKsVT4kdW7PPkJgI907S1YdCWor48",
         databaseURL: "https://factor-security-d1965-default-rtdb.firebaseio.com",
         projectId: "factor-security-d1965",
         appId: "1:864846943143:web:4cfa18cd20d2f712225c82"
@@ -257,9 +238,34 @@
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
-    // 過濾 Firebase key 不允許的字元 (. # $ [ ] /)
-    function safeKey(str) {
-        return String(str || "").trim().replace(/[.#$\[\]\/]/g, "_");
+    async function handleHqLogin(){
+        const name = document.getElementById('hqName').value.trim();
+        const pwd = document.getElementById('hqPwd').value.trim();
+        if(!name || !pwd){ alert('請輸入管理員姓名與授權碼'); return; }
+        try {
+            const snap = await db.ref('guard_accounts/' + safeKey(name)).once('value');
+            if(!snap.exists()){ alert('查無此帳號'); return; }
+            const acc = snap.val() || {};
+            if(String(acc.password || '').trim() !== pwd){ alert('授權碼錯誤'); return; }
+            if(acc.admin !== true){ alert('這個帳號沒有指揮中心權限。\n請在 Firebase 的 guard_accounts 底下，自己的帳號加一個欄位 admin，值設 true。'); return; }
+            sessionStorage.setItem('m_hq_auth', 'ok');
+            sessionStorage.setItem('m_hq_user', name);
+            showMain(name);
+        } catch(e){ alert('連線驗證失敗，請檢查網路狀態'); }
+    }
+    function showMain(name){
+        document.getElementById('login-gate').style.display = 'none';
+        document.getElementById('main-system').style.display = 'block';
+        document.getElementById('hqUser').innerText = name;
+        loadTable(); startHQMonitor(); loadAuth();
+    }
+    function hqLogout(){
+        sessionStorage.removeItem('m_hq_auth');
+        sessionStorage.removeItem('m_hq_user');
+        window.location.reload();
+    }
+    if (sessionStorage.getItem('m_hq_auth') === 'ok' && sessionStorage.getItem('m_hq_user')) {
+        showMain(sessionStorage.getItem('m_hq_user'));
     }
 
     function switchTab(id, el) {
@@ -273,10 +279,13 @@
         db.ref('visitor_logs').on('value', snap => {
             const list = document.getElementById('visitor-monitor'); let count = 0; list.innerHTML = '';
             snap.forEach(c => {
-                const d = c.val();
+                const d = c.val() || {};
                 if(!d.leaveTime) {
                     count++;
-                    list.innerHTML += `<div class="entry visitor-active"><span class="time">${d.timeIn || ''}</span><br><b>${d.name || ''}</b> (${d.count || 1}人) - ${d.company || ''}<br><small>事由：${d.reason || ''}</small></div>`;
+                    const div = document.createElement('div');
+                    div.className = 'entry visitor-active';
+                    div.innerHTML = '<span class="time">' + esc(d.timeIn || '') + '</span><br><b>' + esc(d.name || '') + '</b> (' + esc(d.count || 1) + '人) - ' + esc(d.company || '') + '<br><small>事由：' + esc(d.reason || '') + '</small>';
+                    list.appendChild(div);
                 }
             });
             document.getElementById('count-visitor').innerText = count;
@@ -284,31 +293,42 @@
         });
         db.ref('reactLogs').limitToLast(10).on('value', snap => {
             const list = document.getElementById('handover-monitor'); list.innerHTML = '';
-            snap.forEach(c => {
-                const d = c.val();
-                list.innerHTML = `<div class="entry handover-item"><span class="time">${d.time || ''}</span><br><b>${d.user||'值勤員'}</b>: ${d.note || ''}</div>` + list.innerHTML;
+            const rows = [];
+            snap.forEach(c => rows.push(c.val() || {}));
+            rows.reverse().forEach(d => {
+                const div = document.createElement('div');
+                div.className = 'entry handover-item';
+                div.innerHTML = '<span class="time">' + esc(d.time || '') + '</span><br><b>' + (d.confirmedBy ? '已閱：' + esc(d.confirmedBy) : '尚未簽署') + '</b>: ' + esc(d.note || '');
+                list.appendChild(div);
             });
         });
         db.ref('search_logs').limitToLast(30).on('value', snap => {
             const feed = document.getElementById('logFeed'); feed.innerHTML = '';
-            snap.forEach(c => {
-                const d = c.val();
-                feed.innerHTML = `<div class="entry"><span class="time">[${d.time || ''}]</span> <b>${d.user || ''}</b> 查詢了 <b>${d.query || ''}</b></div>` + feed.innerHTML;
+            const rows = [];
+            snap.forEach(c => rows.push(c.val() || {}));
+            rows.reverse().forEach(d => {
+                const div = document.createElement('div');
+                div.className = 'entry';
+                div.innerHTML = '<span class="time">[' + esc(d.time || '') + ']</span> <b>' + esc(d.user || '') + '</b> 查詢了 <b>' + esc(d.query || '') + '</b>';
+                feed.appendChild(div);
             });
         });
         db.ref('vip_list').on('value', s => { document.getElementById('count-vip').innerText = s.numChildren(); });
     }
 
-    function addGuard() {
+    async function addGuard() {
         const rawName = document.getElementById('gName').value.trim();
         const pwd = document.getElementById('gPwd').value.trim();
         if(!rawName||!pwd) return alert("姓名與密碼均為必填！");
         const key = safeKey(rawName);
-        db.ref('guard_accounts/'+key).set({ password: pwd, addedAt: new Date().toLocaleString() }).then(()=>{
+        try {
+            const snap = await db.ref('guard_accounts/'+key).once('value');
+            if (snap.exists() && !confirm('「' + rawName + '」已經有帳號了，要覆蓋他的密碼嗎？')) return;
+            await db.ref('guard_accounts/'+key).set({ password: pwd, addedAt: new Date().toLocaleString() });
             alert("人員授權已核發！");
             document.getElementById('gName').value='';
             document.getElementById('gPwd').value='';
-        });
+        } catch(e){ alert('寫入失敗，請檢查網路'); }
     }
 
     function loadAuth() {
@@ -317,40 +337,48 @@
             tb.innerHTML='';
             document.getElementById('count-guards').innerText=snap.numChildren();
             snap.forEach(c => {
-                tb.innerHTML+=`<tr><td><b>${c.key}</b></td><td style="color:var(--gold)">${c.val().password}</td><td><button onclick="delGuard('${c.key}')" style="background:red;color:white;border:none;padding:4px 8px;border-radius:4px;font-size:11px;cursor:pointer;">撤銷權限</button></td></tr>`;
+                const v = c.val() || {};
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td><b>' + esc(c.key) + '</b></td><td>' + (v.password ? '●●●●●● 已設定' : '未設定') + '</td><td>' + (v.admin === true ? '是' : '否') + '</td><td><button class="btn-danger" onclick="delGuard(\'' + esc(c.key) + '\')">撤銷權限</button></td>';
+                tb.appendChild(tr);
             });
         });
     }
 
-    function delGuard(name) { if(confirm(`確定要撤銷 [${name}] 的登入權限嗎？`)) db.ref('guard_accounts/'+name).remove(); }
+    function delGuard(name) { if(confirm('確定要撤銷 [' + name + '] 的登入權限嗎？')) db.ref('guard_accounts/'+name).remove(); }
 
-    function save(p) {
+    async function save(p) {
         const n = document.getElementById('eName').value.trim();
         if(!n) return alert("姓名必填");
         const rawId = document.getElementById('eID').value.trim() || Date.now().toString();
         const key = safeKey(rawId);
-        db.ref(p+'/'+key).set({
-            name: n,
-            id: rawId,
-            plate: document.getElementById('ePlate').value.trim().toUpperCase(),
-            reason: document.getElementById('eReason').value.trim()
-        }).then(()=>{
+        try {
+            const snap = await db.ref(p+'/'+key).once('value');
+            if (snap.exists() && !confirm('工號「' + rawId + '」已經有了，要覆蓋舊的那筆嗎？')) return;
+            await db.ref(p+'/'+key).set({
+                name: n,
+                id: rawId,
+                plate: document.getElementById('ePlate').value.trim().toUpperCase(),
+                reason: document.getElementById('eReason').value.trim()
+            });
             alert("部署成功");
             document.getElementById('eID').value='';
             document.getElementById('eName').value='';
             document.getElementById('ePlate').value='';
             document.getElementById('eReason').value='';
             loadTable();
-        });
+        } catch(e){ alert('寫入失敗，請檢查網路'); }
     }
 
     function loadTable() {
         const tb = document.getElementById('tableBody'); tb.innerHTML='';
-        const fetchList = (p,t,c) => db.ref(p).once('value', s => s.forEach(i => {
-            const d=i.val();
-            tb.innerHTML+=`<tr><td style="color:${c}">${t}</td><td>${d.name || ''}<br>${d.plate||''}</td><td>${d.reason||''}</td><td><button onclick="del('${p}','${i.key}')" style="background:red;color:white;border:none;padding:4px 8px;border-radius:4px;font-size:11px;cursor:pointer;">刪除</button></td></tr>`;
+        const fetchList = (p,t,color) => db.ref(p).once('value', s => s.forEach(i => {
+            const d=i.val() || {};
+            const tr = document.createElement('tr');
+            tr.innerHTML = '<td style="color:' + color + '">' + t + '</td><td>' + esc(d.name || '') + '<br>' + esc(d.plate||'') + '</td><td>' + esc(d.reason||'') + '</td><td><button class="btn-danger" onclick="del(\'' + p + '\',\'' + esc(i.key) + '\')">刪除</button></td>';
+            tb.appendChild(tr);
         }));
-        fetchList('employee_list','員工','var(--cyan)');
+        fetchList('employee_list','員工','var(--blue)');
         fetchList('vip_list','VIP','var(--gold)');
     }
 
@@ -363,7 +391,6 @@
         document.getElementById('name-'+type).innerText = '📄 ' + file.name;
         const reader = new FileReader();
         const isCSV = file.name.toLowerCase().endsWith('.csv');
-
         reader.onload = e => {
             try {
                 let rows;
@@ -374,31 +401,44 @@
                     const wb = XLSX.read(data, { type: 'array', codepage: 65001 });
                     const ws = wb.Sheets[wb.SheetNames[0]];
                     const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-                    const start = isHeaderRow(String(raw[0]?.[0]||'')) ? 1 : 0;
+                    const start = isHeaderRow(String(raw[0] ? raw[0][0] : '')) ? 1 : 0;
                     rows = raw.slice(start).filter(r => r.some(c => String(c).trim()));
                 }
                 csvData[type] = rows;
                 document.getElementById('btn-'+type).disabled = (rows.length === 0);
-                addLog(`✅ 已讀取 ${file.name}，共解析 ${rows.length} 筆資料`, 'ok');
+                addLog('✅ 已讀取 ' + file.name + '，共解析 ' + rows.length + ' 筆資料', 'ok');
             } catch(err) {
-                addLog(`❌ 檔案解析失敗：${err.message}`, 'err');
+                addLog('❌ 檔案解析失敗：' + err.message, 'err');
             }
         };
-
         if(isCSV) reader.readAsText(file, 'UTF-8');
         else reader.readAsArrayBuffer(file);
     }
 
+    // 真的 CSV 解析：引號裡的逗號不會切錯
+    function parseCSVLine(line){
+        const out=[]; let cur='', inQ=false;
+        for(let i=0;i<line.length;i++){
+            const ch=line[i];
+            if(ch==='"'){
+                if(inQ && line[i+1]==='"'){ cur+='"'; i++; }
+                else inQ=!inQ;
+            } else if(ch===',' && !inQ){ out.push(cur); cur=''; }
+            else cur+=ch;
+        }
+        out.push(cur);
+        return out.map(function(c){ return c.trim(); });
+    }
     function parseCSVText(text) {
-        const lines = text.trim().split('\n').filter(l => l.trim());
-        const start = isHeaderRow(lines[0]?.split(',')[0]||'') ? 1 : 0;
-        return lines.slice(start).map(l => l.split(',').map(c => c.trim().replace(/^"|"$/g,'')));
+        const lines = text.trim().split(/\r?\n/).filter(function(l){ return l.trim(); });
+        const start = lines.length && isHeaderRow(parseCSVLine(lines[0])[0] || '') ? 1 : 0;
+        return lines.slice(start).map(parseCSVLine);
     }
 
-    function isHeaderRow(line) {
-        if(!line) return false;
-        const first = line.split(',')[0].toLowerCase().trim();
-        return ['工號','員編','員工','姓名','id','name','no'].some(k => first.includes(k));
+    function isHeaderRow(first) {
+        if(!first) return false;
+        const f = String(first).toLowerCase().trim();
+        return ['工號','員編','員工','姓名','id','name','no'].some(function(k){ return f.indexOf(k) >= 0; });
     }
 
     async function importData(type) {
@@ -409,10 +449,8 @@
         showProgress(type);
         const logEl = document.getElementById('import-log');
         logEl.style.display = 'block';
-
         let ok=0, fail=0;
         const fbPath = { employee:'employee_list', vip:'vip_list', guard:'guard_accounts', visitor:'visitor_logs' }[type];
-
         for(let i=0; i<rows.length; i++) {
             const r = rows[i];
             try {
@@ -421,28 +459,27 @@
                     const rawKey = String(r[0]||'').trim() || (Date.now().toString()+i);
                     key = safeKey(rawKey);
                     const rawPlate = String(r[3]||'');
-                    const firstPlate = rawPlate.split('\u3001')[0].trim().toUpperCase();
+                    const firstPlate = rawPlate.split('、')[0].trim().toUpperCase();
                     data = { id:String(r[0]||'').trim(), name:String(r[1]||'').trim(), reason:String(r[2]||'').trim(), plate:firstPlate };
                 } else if(type==='guard') {
                     key = safeKey(r[0]);
-                    if(!key||!r[1]) { addLog(`⚠ 第${i+1}列：姓名或密碼空白，跳過`, 'warn'); fail++; continue; }
+                    if(!key||!r[1]) { addLog('⚠ 第'+(i+1)+'列：姓名或密碼空白，跳過', 'warn'); fail++; continue; }
                     data = { password:String(r[1]).trim(), addedAt: new Date().toLocaleString() };
                 } else if(type==='visitor') {
                     key = Date.now().toString()+i;
-                    data = { name:String(r[0]||'').trim(), count:String(r[1]||'1').trim(), company:String(r[2]||'').trim(), reason:String(r[3]||'').trim(), timeIn:String(r[4]||'').trim()||new Date().toLocaleString() };
+                    data = { name:String(r[0]||'').trim(), count:Number(String(r[1]||'1').trim())||1, company:String(r[2]||'').trim(), reason:String(r[3]||'').trim(), timeIn:String(r[4]||'').trim()||new Date().toLocaleString(), leaveTime:"", recorder:"HQ匯入", timestamp: Date.now() };
                 }
                 await db.ref(fbPath+'/'+key).set(data);
                 ok++;
-                addLog(`✅ [${i+1}] ${r[0]||r[1]} 寫入成功`, 'ok');
+                addLog('✅ ['+(i+1)+'] '+(r[0]||r[1])+' 寫入成功', 'ok');
             } catch(e) {
                 fail++;
-                addLog(`❌ [${i+1}] 寫入失敗：${e.message}`, 'err');
+                addLog('❌ ['+(i+1)+'] 寫入失敗：'+e.message, 'err');
             }
             setProgress(type, Math.round(((i+1)/rows.length)*100));
         }
-
-        btn.innerText = `✅ 完成 (${ok}筆)`;
-        addLog(`── 匯入完畢：成功 ${ok} 筆 / 失敗 ${fail} 筆 ──`, ok>0?'ok':'err');
+        btn.innerText = '✅ 完成 ('+ok+'筆)';
+        addLog('── 匯入完畢：成功 '+ok+' 筆 / 失敗 '+fail+' 筆 ──', ok>0?'ok':'err');
         showSummary(type, ok, fail);
         loadTable(); loadAuth();
     }
@@ -452,24 +489,25 @@
         pb.style.display='block';
         document.getElementById('pf-'+type).style.width='0%';
     }
-    function setProgress(type, pct) {
-        document.getElementById('pf-'+type).style.width = pct+'%';
-    }
+    function setProgress(type, pct) { document.getElementById('pf-'+type).style.width = pct+'%'; }
     function addLog(msg, cls) {
         const el = document.getElementById('import-log');
         el.style.display='block';
-        el.innerHTML += `<div class="log-${cls}">[${new Date().toLocaleTimeString()}] ${msg}</div>`;
+        const div = document.createElement('div');
+        div.className = 'log-' + cls;
+        div.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+        el.appendChild(div);
         el.scrollTop = el.scrollHeight;
     }
     function showSummary(type, ok, fail) {
         const bar = document.getElementById('import-summary');
         const labels = { employee:'員工名單', vip:'VIP名單', guard:'值勤帳號', visitor:'訪客日誌' };
-        bar.innerHTML += `<div class="summary-tag" style="border-color:var(--${ok>0?'green':'warn'})">
-            ${labels[type]}：✅ ${ok} 筆 ${fail>0?`/ ❌ ${fail} 筆`:''}
-        </div>`;
+        const tag = document.createElement('div');
+        tag.className = 'summary-tag';
+        tag.textContent = labels[type] + '：✅ ' + ok + ' 筆' + (fail>0 ? ' / ❌ ' + fail + ' 筆' : '');
+        bar.appendChild(tag);
     }
 
-    // 範本欄位與實際匯入順序完全對齊：員編, 姓名, 部門, 車牌號碼
     function downloadTemplate(type) {
         const templates = {
             employee: '員編,姓名,部門,車牌號碼\nD01762,王小明,資訊部,ABC-1234\nD01763,李大華,業務部,XYZ-5678',
@@ -480,7 +518,7 @@
         const blob = new Blob(['\uFEFF'+templates[type]], { type:'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `template_${type}.csv`;
+        a.download = 'template_' + type + '.csv';
         a.click();
     }
 
@@ -489,8 +527,6 @@
         zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
         zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('dragover'); });
     });
-
-    loadTable(); startHQMonitor(); loadAuth();
 </script>
 </body>
 </html>
