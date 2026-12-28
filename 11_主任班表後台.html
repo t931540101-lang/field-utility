@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>主任班表後台</title>
+<style>
+  :root{
+    color-scheme:light dark;
+    --bg:#eef2f7; --surface:#ffffff; --surface-alt:#e3ebf4;
+    --text:#1c2b3a; --dim:#5b6b7c; --border:#c3d0de;
+    --accent:#1e3a5f; --on-accent:#ffffff; --danger:#b91c1c;
+    --weekend-bg:#fde8e8; --weekend-fg:#9b1c1c; --weekend-cell:#fdf2f2;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0d1420; --surface:#16202f; --surface-alt:#1e2c40;
+      --text:#e8eef5; --dim:#9db0c3; --border:#2c3e55;
+      --accent:#7fb0e0; --on-accent:#0d1b2e; --danger:#f87171;
+      --weekend-bg:#3a1d24; --weekend-fg:#fca5a5; --weekend-cell:#24161c;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  button,input,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+  button,input:not([type="checkbox"]){min-height:2.25rem}
+  main{max-width:1400px;margin:0 auto;padding:16px 12px 96px}
+  @media(min-width:640px){main{padding-left:20px;padding-right:20px}}
+  .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .month-nav{display:flex;align-items:center;gap:4px}
+  .nav-btn{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:0 14px;font-size:18px}
+  #month-picker{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:0 8px;font-size:16px;font-weight:600}
+  .month-info{font-size:14px;color:var(--dim)}
+  .spacer{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
+  .tool-btn{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:6px 14px;font-size:14px;font-weight:600}
+  .tool-btn.danger{color:var(--danger)}
+  .tool-btn:disabled{opacity:.4;cursor:default}
+  .hr-bar{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+    border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:12px}
+  .primary-btn{border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);
+    padding:8px 20px;font-size:16px;font-weight:700}
+  .hr-email-wrap{display:flex;align-items:center;gap:8px;flex:1;min-width:240px;max-width:384px}
+  .hr-email-wrap label{font-size:14px;color:var(--dim);white-space:nowrap}
+  .hr-email-wrap input{width:100%;border:1px solid var(--border);background:var(--bg);border-radius:8px;padding:0 8px;font-size:16px}
+  #notice{margin-top:12px;border-radius:8px;background:var(--surface-alt);padding:8px 12px;font-size:14px;display:none}
+  .legend{margin-top:12px;display:none;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:12px;color:var(--dim)}
+  @media(min-width:640px){.legend{display:flex}}
+  .legend .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+  .table-wrap{margin-top:8px;overflow-x:auto;border:1px solid var(--border);background:var(--surface);border-radius:12px}
+  table{border-collapse:collapse}
+  th,td{border-bottom:1px solid var(--border)}
+  thead th{background:var(--surface-alt);padding:4px 0;text-align:center;min-width:112px}
+  thead th.weekend{background:var(--weekend-bg);color:var(--weekend-fg)}
+  thead th .d{font-size:14px;font-weight:700}
+  thead th .w{font-size:11px}
+  th.name-col{position:sticky;left:0;z-index:2;min-width:118px;text-align:left;padding:4px 8px;
+    border-right:1px solid var(--border);background:var(--surface)}
+  thead th.name-col{background:var(--accent);color:var(--on-accent);font-size:14px;padding:8px}
+  th.name-col .nm{font-size:15px;font-weight:700;line-height:1.25}
+  th.name-col .no{font-size:12px;color:var(--dim)}
+  td.cell{padding:2px}
+  td.cell.weekend{background:var(--weekend-cell)}
+  td.cell button{width:100%;height:44px;border:0;border-radius:6px;padding:0 4px;
+    font-size:13px;font-weight:600;white-space:nowrap;background:transparent;color:var(--dim)}
+  td.stats{border-left:1px solid var(--border);padding:0 8px;font-size:13px;white-space:nowrap;min-width:150px}
+  thead th.stats{background:var(--surface-alt);text-align:left;padding:8px;font-size:14px}
+  .mk-h{color:#b45309;font-weight:700}
+  .mk-r{color:#b91c1c;font-weight:700}
+  @media (prefers-color-scheme:dark){.mk-h{color:#fbbf24}.mk-r{color:#f87171}}
+  .foot{margin-top:8px;font-size:12px;color:var(--dim)}
+  .overlay{position:fixed;inset:0;z-index:40;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5)}
+  .overlay.open{display:flex}
+  @media(min-width:640px){.overlay{align-items:center}}
+  .sheet{width:100%;max-width:448px;max-height:88vh;overflow-y:auto;background:var(--surface);
+    border-radius:16px 16px 0 0;padding:20px;
+    padding-bottom:calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  @media(min-width:640px){.sheet{border-radius:16px}}
+  .sheet.wide{max-width:512px}
+  .sheet-head{display:flex;align-items:baseline;justify-content:space-between}
+  .sheet-head h2{margin:0;font-size:18px}
+  .close-btn{border:0;background:none;font-size:20px;color:var(--dim);padding:0 8px;min-width:36px}
+  .sheet p.label{margin:16px 0 4px;font-size:14px;font-weight:600;color:var(--dim)}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .pick{border:0;border-radius:8px;padding:12px 8px;font-size:15px;font-weight:700}
+  .pick.clear{border:1px dashed var(--border);background:none;color:var(--dim)}
+  .marker-pick{border:1px solid var(--border);background:none;border-radius:8px;padding:8px;font-weight:700}
+  .marker-pick[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+  .marker-pick:disabled{opacity:.4}
+  .sheet .row{display:flex;gap:8px;margin-top:20px}
+  .sheet .row>*{flex:1}
+  .preview{margin-top:12px;font-size:14px;color:var(--dim)}
+  .preview b{color:var(--text)}
+  .guard-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--border);border-radius:8px;padding:8px;margin-top:8px}
+  .guard-row input{border:1px solid var(--border);background:var(--bg);border-radius:6px;padding:0 8px;font-size:16px}
+  .guard-row .emp{width:96px}.guard-row .nm{width:112px}
+  .guard-row .ops{margin-left:auto;display:flex;gap:4px}
+  .guard-row .ops .tool-btn{padding:6px 10px}
+  .save-btn{border:0;border-radius:6px;background:var(--accent);color:var(--on-accent);padding:4px 12px;font-weight:700}
+  .del-confirm{margin-top:12px;border-radius:8px;background:var(--weekend-bg);color:var(--weekend-fg);padding:12px;font-size:14px;display:none}
+  .del-confirm .row{margin-top:8px}
+  .danger-btn{border:0;border-radius:8px;background:var(--danger);color:#fff;padding:8px 16px;font-weight:700}
+  textarea#import-text{width:100%;margin-top:8px;border:1px solid var(--border);background:var(--bg);
+    border-radius:8px;padding:8px;font-size:14px}
+  .hint{margin-top:8px;font-size:14px;color:var(--dim);line-height:1.6}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<main>
+  <div class="toolbar">
+    <div class="month-nav">
+      <button type="button" class="nav-btn" id="prev-month" aria-label="上個月">‹</button>
+      <label class="sr-only" for="month-picker">選擇月份</label>
+      <input id="month-picker" type="month" value="2027-01" />
+      <button type="button" class="nav-btn" id="next-month" aria-label="下個月">›</button>
+    </div>
+    <span class="month-info" id="month-info"></span>
+    <div class="spacer">
+      <button type="button" class="tool-btn" id="btn-guards">警衛名單</button>
+      <button type="button" class="tool-btn" id="btn-copy-prev">複製上月</button>
+      <button type="button" class="tool-btn" id="btn-import">貼上匯入</button>
+      <button type="button" class="tool-btn danger" id="btn-clear">清除本月</button>
+    </div>
+  </div>
+
+  <div class="hr-bar">
+    <button type="button" class="primary-btn" id="btn-email">寄給人事</button>
+    <button type="button" class="tool-btn" id="btn-excel">下載 Excel</button>
+    <button type="button" class="tool-btn" id="btn-copy">複製班表文字</button>
+    <div class="hr-email-wrap">
+      <label for="hr-email">人事 Email</label>
+      <input id="hr-email" type="email" placeholder="hr@example.com" autocomplete="email" />
+    </div>
+  </div>
+
+  <p id="notice" role="status"></p>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="table-wrap">
+    <table id="roster" aria-label="警衛班表"></table>
+  </div>
+  <p class="foot">匯出格式照公司班表：守衛A班、守衛日B班、守衛B班、守衛C班，假日與休息日寫在括號內，例如「守衛A班(假日)」。改好的班表會存在這台電腦的瀏覽器裡，下次打開還在。</p>
+</main>
+
+<!-- 編輯班別 -->
+<div class="overlay" id="editor-overlay" role="dialog" aria-modal="true" aria-label="編輯班別">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 id="editor-title"></h2>
+      <button type="button" class="close-btn" data-close aria-label="關閉">✕</button>
+    </div>
+    <p class="label">班別</p>
+    <div class="grid3" id="shift-picks"></div>
+    <p class="label">當日標記</p>
+    <div class="grid3" id="marker-picks"></div>
+    <p class="preview" id="editor-preview"></p>
+    <div class="row">
+      <button type="button" class="tool-btn" id="editor-apply-row"></button>
+      <button type="button" class="primary-btn" id="editor-save">儲存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 警衛名單 -->
+<div class="overlay" id="guards-overlay" role="dialog" aria-modal="true" aria-label="警衛名單">
+  <div class="sheet wide">
+    <div class="sheet-head">
+      <h2>警衛名單</h2>
+      <button type="button" class="close-btn" data-close aria-label="關閉警衛名單">✕</button>
+    </div>
+    <div id="guard-list"></div>
+    <div class="del-confirm" id="guard-del-confirm"></div>
+    <p class="label">新增警衛</p>
+    <div class="guard-row" style="border:0;padding:0">
+      <input class="emp" id="new-emp" placeholder="工號" aria-label="新警衛工號" />
+      <input class="nm" id="new-name" placeholder="姓名" aria-label="新警衛姓名" />
+      <button type="button" class="save-btn" id="btn-add-guard" style="padding:8px 16px">新增</button>
+    </div>
+    <p class="label">原始班表</p>
+    <button type="button" class="tool-btn" id="btn-restore">還原 2027 年 1 月原始班表</button>
+  </div>
+</div>
+
+<!-- 貼上匯入 -->
+<div class="overlay" id="import-overlay" role="dialog" aria-modal="true" aria-label="貼上匯入班表">
+  <div class="sheet wide">
+    <div class="sheet-head">
+      <h2>貼上匯入</h2>
+      <button type="button" class="close-btn" data-close aria-label="關閉貼上匯入">✕</button>
+    </div>
+    <p class="hint">從 Excel 複製班表整列（工號、姓名、1 日到月底的班別）貼到下面，按匯入就會填進本月班表。班別寫法如「守衛A班」「守衛A班(假日)」「休假」都可以。</p>
+    <label class="sr-only" for="import-text">貼上班表內容</label>
+    <textarea id="import-text" rows="8" placeholder="D01762&#9;盧家慶&#9;守衛A班&#9;守衛A班(假日)&#9;…"></textarea>
+    <div class="row">
+      <button type="button" class="tool-btn" data-close>取消</button>
+      <button type="button" class="primary-btn" id="btn-do-import">匯入本月</button>
+    </div>
+  </div>
+</div>
+
+<!-- 確認 -->
+<div class="overlay" id="confirm-overlay" role="dialog" aria-modal="true" aria-label="確認">
+  <div class="sheet" style="max-width:384px">
+    <p id="confirm-text" style="margin:0;font-size:16px;line-height:1.6"></p>
+    <div class="row">
+      <button type="button" class="tool-btn" data-close>取消</button>
+      <button type="button" class="danger-btn" id="confirm-ok">確定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* 主任班表後台（單一檔案版）：班表存在瀏覽器 localStorage，開檔即用。 */
+
+var SHIFT_LABEL = { A:"守衛A班", dayB:"守衛日B班", B:"守衛B班", C:"守衛C班", off:"休假" };
+var SHIFT_STYLE = {
+  A:{bg:"#dbeafe",fg:"#1e40af"}, dayB:{bg:"#ccfbf1",fg:"#115e59"},
+  B:{bg:"#fef3c7",fg:"#92400e"}, C:{bg:"#ede9fe",fg:"#5b21b6"},
+  off:{bg:"#e5e7eb",fg:"#4b5563"}
+};
+var MARKER_LABEL = { none:"", holiday:"(假日)", restday:"(休息日)" };
+var WEEKDAYS = ["日","一","二","三","四","五","六"];
+var STORAGE_KEY = "apex-director-roster-v1";
+
+/* 2027 年 1 月原始班表（照 Excel 班表）：每人固定班別 + 31 天標記
+   . = 上班，H = 假日，R = 休息日（特休、例假、國定假日都顯示為假日） */
+var SEED = [
+  { empNo:"D01762", name:"盧家慶", shift:"A",    marks:"..H..RR..H..RH..H..RH..H..RH..H" },
+  { empNo:"D03807", name:"何鴻隆", shift:"A",    marks:"HH.....RH..H..RH..R..RH.....RH." },
+  { empNo:"D03961", name:"蔡易倫", shift:"dayB", marks:"H..H..RR..H..R...H..RR..H..R..." },
+  { empNo:"D04132", name:"邱鴻鈞", shift:"C",    marks:"HRH..R..RH.....RH.....RH....R.." },
+  { empNo:"D01879", name:"柳旭洲", shift:"A",    marks:"HH.....RH..H..RH.....RH..R..RH." },
+  { empNo:"D03733", name:"魏榮志", shift:"dayB", marks:"H.....RHH...HRH....RRH.....RH.H" }
+];
+
+function seedState(){
+  var guards = SEED.map(function(g,i){ return { id:i+1, empNo:g.empNo, name:g.name }; });
+  var cells = {};
+  SEED.forEach(function(g,i){
+    for (var d=1; d<=31; d++){
+      var mk = g.marks.charAt(d-1);
+      cells[(i+1)+"|2027-01-"+pad(d)] = {
+        shift:g.shift,
+        marker: mk==="H" ? "holiday" : mk==="R" ? "restday" : "none"
+      };
+    }
+  });
+  return { guards:guards, nextId:guards.length+1, cells:cells, hrEmail:"" };
+}
+
+function loadState(){
+  try{
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw){
+      var s = JSON.parse(raw);
+      if (s && Array.isArray(s.guards) && s.cells) return s;
+    }
+  }catch(e){}
+  return seedState();
+}
+var state = loadState();
+function saveState(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+}
+saveState();
+
+var month = "2027-01";
+var editing = null;      /* {guardId, date, day, shift, marker} */
+var confirmAction = null;
+var deleteGuardId = null;
+
+function pad(n){ return String(n).padStart(2,"0"); }
+function monthParts(m){ var p=m.split("-"); return { y:+p[0], m:+p[1] }; }
+function shiftMonth(m,delta){
+  var p=monthParts(m), d=new Date(p.y,p.m-1+delta,1);
+  return d.getFullYear()+"-"+pad(d.getMonth()+1);
+}
+function daysInMonth(m){ var p=monthParts(m); return new Date(p.y,p.m,0).getDate(); }
+function fullLabel(shift,marker){
+  return shift==="off" ? "休假" : SHIFT_LABEL[shift]+MARKER_LABEL[marker];
+}
+function $(id){ return document.getElementById(id); }
+function esc(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+var noticeTimer = null;
+function notice(msg){
+  var el=$("notice"); el.textContent=msg; el.style.display="block";
+  clearTimeout(noticeTimer);
+  noticeTimer=setTimeout(function(){ el.style.display="none"; }, 6000);
+}
+function openOverlay(id){ $(id).classList.add("open"); }
+function closeOverlay(el){ el.classList.remove("open"); }
+document.querySelectorAll(".overlay").forEach(function(ov){
+  ov.addEventListener("click", function(e){ if(e.target===ov) closeOverlay(ov); });
+  ov.querySelectorAll("[data-close]").forEach(function(b){
+    b.addEventListener("click", function(){ closeOverlay(ov); });
+  });
+});
+function askConfirm(text, action){
+  $("confirm-text").textContent=text;
+  confirmAction=action;
+  openOverlay("confirm-overlay");
+}
+$("confirm-ok").addEventListener("click", function(){
+  closeOverlay($("confirm-overlay"));
+  if (confirmAction) confirmAction();
+  confirmAction=null;
+});
+
+/* ---------- 班表表格 ---------- */
+function monthCells(){
+  var out=[];
+  Object.keys(state.cells).forEach(function(k){
+    var parts=k.split("|");
+    if (parts[1].indexOf(month+"-")===0)
+      out.push({ guardId:+parts[0], date:parts[1],
+                 shift:state.cells[k].shift, marker:state.cells[k].marker });
+  });
+  return out;
+}
+function render(){
+  var p=monthParts(month), dim=daysInMonth(month);
+  $("month-picker").value=month;
+  var cells=monthCells();
+  $("month-info").textContent=p.y+" 年 "+p.m+" 月班表・已排 "+cells.length+" / "+(state.guards.length*dim)+" 格";
+  var map={};
+  cells.forEach(function(c){ map[c.guardId+"|"+c.date]=c; });
+
+  var html="<thead><tr><th class='name-col'>工號／姓名</th>";
+  for (var d=1; d<=dim; d++){
+    var wd=new Date(p.y,p.m-1,d).getDay();
+    html+="<th class='"+(wd===0||wd===6?"weekend":"")+"'><div class='d'>"+d+
+          "</div><div class='w'>週"+WEEKDAYS[wd]+"</div></th>";
+  }
+  html+="<th class='stats'>本月統計</th></tr></thead><tbody>";
+
+  state.guards.forEach(function(g){
+    var work=0,holiday=0,restday=0,off=0;
+    html+="<tr><th class='name-col'><div class='nm'>"+esc(g.name)+
+          "</div><div class='no'>"+esc(g.empNo||"—")+"</div></th>";
+    for (var d=1; d<=dim; d++){
+      var date=month+"-"+pad(d);
+      var cell=map[g.id+"|"+date];
+      var wd=new Date(p.y,p.m-1,d).getDay();
+      if (cell){
+        if (cell.shift==="off") off++;
+        else if (cell.marker==="holiday") holiday++;
+        else if (cell.marker==="restday") restday++;
+        else work++;
+      }
+      var label=cell?fullLabel(cell.shift,cell.marker):"未排班";
+      var inner="＋", style="";
+      if (cell){
+        var st=SHIFT_STYLE[cell.shift];
+        style="background:"+st.bg+";color:"+st.fg;
+        inner=esc(SHIFT_LABEL[cell.shift]);
+        if (cell.marker!=="none")
+          inner+="<span class='"+(cell.marker==="holiday"?"mk-h":"mk-r")+"'>"+
+                 MARKER_LABEL[cell.marker]+"</span>";
+      } else {
+        inner="<span style='font-size:16px;opacity:.4'>＋</span>";
+      }
+      html+="<td class='cell"+(wd===0||wd===6?" weekend":"")+"'>"+
+            "<button type='button' data-guard='"+g.id+"' data-day='"+d+"' style='"+style+"' "+
+            "aria-label='"+esc(g.name)+" "+p.m+"月"+d+"日 "+esc(label)+"，點按編輯'>"+inner+"</button></td>";
+    }
+    html+="<td class='stats'>上班 "+work+" 天"+
+      (holiday?"<span class='mk-h'>・假日 "+holiday+"</span>":"")+
+      (restday?"<span class='mk-r'>・休息日 "+restday+"</span>":"")+
+      (off?"<span style='color:var(--dim)'>・休假 "+off+"</span>":"")+"</td></tr>";
+  });
+  html+="</tbody>";
+  var table=$("roster");
+  table.innerHTML=html;
+  table.setAttribute("aria-label", p.y+"年"+p.m+"月警衛班表");
+  table.querySelectorAll("button[data-guard]").forEach(function(b){
+    b.addEventListener("click", function(){
+      openEditor(+b.getAttribute("data-guard"), +b.getAttribute("data-day"));
+    });
+  });
+}
+
+/* 圖例 */
+(function(){
+  var html="<span>點格子改班別。</span>";
+  Object.keys(SHIFT_LABEL).forEach(function(code){
+    var st=SHIFT_STYLE[code];
+    html+="<span><span class='sw' style='background:"+st.bg+";border:1px solid "+st.fg+"'></span>"+
+          SHIFT_LABEL[code]+"</span>";
+  });
+  html+="<span class='mk-h'>假日</span><span class='mk-r'>休息日</span>"+
+        "<span>為當日標記，匯出時寫在班別後括號內。</span>";
+  $("legend").innerHTML=html;
+})();
+
+/* ---------- 月份切換 ---------- */
+$("prev-month").addEventListener("click", function(){ month=shiftMonth(month,-1); render(); });
+$("next-month").addEventListener("click", function(){ month=shiftMonth(month,1); render(); });
+$("month-picker").addEventListener("change", function(e){
+  if (e.target.value){ month=e.target.value; render(); }
+});
+
+/* ---------- 編輯格子 ---------- */
+function openEditor(guardId, day){
+  var guard=state.guards.filter(function(g){return g.id===guardId;})[0];
+  var date=month+"-"+pad(day);
+  var cell=state.cells[guardId+"|"+date];
+  editing={ guardId:guardId, date:date, day:day,
+            shift:cell?cell.shift:null, marker:cell?cell.marker:"none" };
+  var p=monthParts(month);
+  $("editor-title").textContent=guard.name+"・"+p.m+" 月 "+day+" 日";
+  renderEditor();
+  openOverlay("editor-overlay");
+}
+function renderEditor(){
+  var codes=["A","dayB","B","C","off"];
+  var html="";
+  codes.forEach(function(code){
+    var st=SHIFT_STYLE[code];
+    var sel=editing.shift===code;
+    html+="<button type='button' class='pick' data-shift='"+code+"' aria-pressed='"+sel+"' "+
+          "style='background:"+st.bg+";color:"+st.fg+
+          (sel?";outline:3px solid "+st.fg+";outline-offset:-3px":"")+"'>"+SHIFT_LABEL[code]+"</button>";
+  });
+  html+="<button type='button' class='pick clear' data-shift='' aria-pressed='"+(editing.shift===null)+"'"+
+        (editing.shift===null?" style='outline:3px solid var(--dim);outline-offset:-3px'":"")+">清除</button>";
+  $("shift-picks").innerHTML=html;
+  $("shift-picks").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var v=b.getAttribute("data-shift");
+      editing.shift=v===""?null:v;
+      renderEditor();
+    });
+  });
+
+  var markers=[["none","一般"],["holiday","假日"],["restday","休息日"]];
+  html="";
+  markers.forEach(function(pair){
+    var dis=editing.shift==="off"||editing.shift===null;
+    html+="<button type='button' class='marker-pick' data-marker='"+pair[0]+"' "+
+          "aria-pressed='"+(editing.marker===pair[0])+"'"+(dis?" disabled":"")+">"+pair[1]+"</button>";
+  });
+  $("marker-picks").innerHTML=html;
+  $("marker-picks").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      editing.marker=b.getAttribute("data-marker");
+      renderEditor();
+    });
+  });
+
+  $("editor-preview").innerHTML=
+    (editing.shift&&editing.shift!=="off")
+      ? "匯出寫法：<b>"+esc(fullLabel(editing.shift,editing.marker))+"</b>" : "";
+  var applyBtn=$("editor-apply-row");
+  if (editing.shift){
+    applyBtn.style.display="";
+    applyBtn.textContent="整月都排"+SHIFT_LABEL[editing.shift];
+  } else applyBtn.style.display="none";
+}
+$("editor-save").addEventListener("click", function(){
+  var key=editing.guardId+"|"+editing.date;
+  if (editing.shift===null) delete state.cells[key];
+  else state.cells[key]={ shift:editing.shift,
+    marker:editing.shift==="off"?"none":editing.marker };
+  saveState(); render();
+  closeOverlay($("editor-overlay"));
+  notice("班別已儲存。");
+});
+$("editor-apply-row").addEventListener("click", function(){
+  var dim=daysInMonth(month), shift=editing.shift;
+  for (var d=1; d<=dim; d++){
+    var key=editing.guardId+"|"+month+"-"+pad(d);
+    var existing=state.cells[key];
+    state.cells[key]={ shift:shift,
+      marker:shift==="off"?"none":(existing?existing.marker:"none") };
+  }
+  saveState(); render();
+  closeOverlay($("editor-overlay"));
+  notice("已寫入 "+dim+" 格班表。");
+});
+
+/* ---------- 警衛名單 ---------- */
+function renderGuards(){
+  var html="";
+  state.guards.forEach(function(g,i){
+    html+="<div class='guard-row' data-id='"+g.id+"'>"+
+      "<input class='emp' value='"+esc(g.empNo)+"' placeholder='工號' aria-label='"+esc(g.name)+" 工號' />"+
+      "<input class='nm' value='"+esc(g.name)+"' placeholder='姓名' aria-label='"+esc(g.name)+" 姓名' />"+
+      "<button type='button' class='save-btn' data-act='save' style='display:none'>儲存</button>"+
+      "<span class='ops'>"+
+      "<button type='button' class='tool-btn' data-act='up' aria-label='"+esc(g.name)+" 上移'"+(i===0?" disabled":"")+">↑</button>"+
+      "<button type='button' class='tool-btn' data-act='down' aria-label='"+esc(g.name)+" 下移'"+(i===state.guards.length-1?" disabled":"")+">↓</button>"+
+      "<button type='button' class='tool-btn danger' data-act='del' aria-label='刪除 "+esc(g.name)+"'>刪除</button>"+
+      "</span></div>";
+  });
+  $("guard-list").innerHTML=html;
+  $("guard-list").querySelectorAll(".guard-row").forEach(function(row){
+    var id=+row.getAttribute("data-id");
+    var guard=state.guards.filter(function(g){return g.id===id;})[0];
+    var emp=row.querySelector(".emp"), nm=row.querySelector(".nm"),
+        saveBtn=row.querySelector("[data-act='save']");
+    function checkDirty(){
+      saveBtn.style.display=
+        (emp.value!==guard.empNo||nm.value!==guard.name)?"":"none";
+    }
+    emp.addEventListener("input",checkDirty);
+    nm.addEventListener("input",checkDirty);
+    saveBtn.addEventListener("click", function(){
+      if (!nm.value.trim()){ notice("姓名不能空白。"); return; }
+      guard.empNo=emp.value.trim(); guard.name=nm.value.trim();
+      saveState(); render(); renderGuards();
+      notice("警衛名單已儲存。");
+    });
+    row.querySelector("[data-act='up']").addEventListener("click", function(){ moveGuard(id,-1); });
+    row.querySelector("[data-act='down']").addEventListener("click", function(){ moveGuard(id,1); });
+    row.querySelector("[data-act='del']").addEventListener("click", function(){
+      deleteGuardId=id;
+      var box=$("guard-del-confirm");
+      box.innerHTML="確定刪除 "+esc(guard.name)+"？他的全部班表會一起刪除。"+
+        "<div class='row'><button type='button' class='tool-btn' id='del-cancel'>取消</button>"+
+        "<button type='button' class='danger-btn' id='del-ok'>確定刪除</button></div>";
+      box.style.display="block";
+      $("del-cancel").addEventListener("click", function(){ box.style.display="none"; });
+      $("del-ok").addEventListener("click", function(){
+        state.guards=state.guards.filter(function(g){return g.id!==deleteGuardId;});
+        Object.keys(state.cells).forEach(function(k){
+          if (+k.split("|")[0]===deleteGuardId) delete state.cells[k];
+        });
+        box.style.display="none";
+        saveState(); render(); renderGuards();
+        notice("警衛已刪除。");
+      });
+    });
+  });
+}
+function moveGuard(id,delta){
+  var i=state.guards.findIndex(function(g){return g.id===id;});
+  var j=i+delta;
+  if (i<0||j<0||j>=state.guards.length) return;
+  var t=state.guards[i]; state.guards[i]=state.guards[j]; state.guards[j]=t;
+  saveState(); render(); renderGuards();
+}
+$("btn-guards").addEventListener("click", function(){
+  renderGuards();
+  $("guard-del-confirm").style.display="none";
+  openOverlay("guards-overlay");
+});
+$("btn-add-guard").addEventListener("click", function(){
+  var name=$("new-name").value.trim();
+  if (!name){ notice("請先填新警衛的姓名。"); return; }
+  state.guards.push({ id:state.nextId++, empNo:$("new-emp").value.trim(), name:name });
+  $("new-emp").value=""; $("new-name").value="";
+  saveState(); render(); renderGuards();
+  notice("警衛名單已儲存。");
+});
+$("btn-restore").addEventListener("click", function(){
+  askConfirm("確定還原 2027 年 1 月原始班表嗎？目前 1 月的修改會被原始班表覆蓋，其他月份不影響。", function(){
+    var seed=seedState();
+    Object.keys(state.cells).forEach(function(k){
+      if (k.split("|")[1].indexOf("2027-01-")===0) delete state.cells[k];
+    });
+    /* 依工號對回目前名單，找不到的人就補回名單 */
+    SEED.forEach(function(sg,i){
+      var guard=state.guards.filter(function(g){return g.empNo===sg.empNo;})[0];
+      if (!guard){
+        guard={ id:state.nextId++, empNo:sg.empNo, name:sg.name };
+        state.guards.push(guard);
+      }
+      for (var d=1; d<=31; d++){
+        state.cells[guard.id+"|2027-01-"+pad(d)]=seed.cells[(i+1)+"|2027-01-"+pad(d)];
+      }
+    });
+    month="2027-01";
+    saveState(); render(); renderGuards();
+    notice("已還原 2027 年 1 月原始班表。");
+  });
+});
+
+/* ---------- 複製上月 / 清除本月 ---------- */
+$("btn-copy-prev").addEventListener("click", function(){
+  var prev=shiftMonth(month,-1), dim=daysInMonth(month);
+  var entries=[];
+  Object.keys(state.cells).forEach(function(k){
+    var parts=k.split("|");
+    if (parts[1].indexOf(prev+"-")===0){
+      var day=+parts[1].slice(8,10);
+      if (day<=dim) entries.push({ key:parts[0]+"|"+month+"-"+pad(day),
+                                   val:state.cells[k] });
+    }
+  });
+  if (entries.length===0){ notice("上個月（"+prev+"）沒有班表可複製。"); return; }
+  var filled=monthCells().length;
+  var doCopy=function(){
+    entries.forEach(function(e){ state.cells[e.key]={shift:e.val.shift,marker:e.val.marker}; });
+    saveState(); render();
+    notice("已寫入 "+entries.length+" 格班表。");
+  };
+  if (filled>0)
+    askConfirm("本月已有 "+filled+" 格班表，複製上月會覆蓋同日班別，確定嗎？", doCopy);
+  else doCopy();
+});
+$("btn-clear").addEventListener("click", function(){
+  var p=monthParts(month), filled=monthCells().length;
+  askConfirm("確定清除 "+p.y+" 年 "+p.m+" 月全部 "+filled+" 格班表嗎？清除後無法復原。", function(){
+    Object.keys(state.cells).forEach(function(k){
+      if (k.split("|")[1].indexOf(month+"-")===0) delete state.cells[k];
+    });
+    saveState(); render();
+    notice("本月班表已清除。");
+  });
+});
+
+/* ---------- 貼上匯入 ---------- */
+function parseCell(text){
+  var t=text.trim();
+  if (!t) return null;
+  var marker=t.indexOf("休息日")>=0?"restday":t.indexOf("假日")>=0?"holiday":"none";
+  if (t.indexOf("日B")>=0) return {shift:"dayB",marker:marker};
+  if (t.indexOf("A班")>=0||t==="A") return {shift:"A",marker:marker};
+  if (t.indexOf("B班")>=0||t==="B") return {shift:"B",marker:marker};
+  if (t.indexOf("C班")>=0||t==="C") return {shift:"C",marker:marker};
+  if (t.indexOf("休")>=0) return {shift:"off",marker:"none"};
+  return null;
+}
+$("btn-import").addEventListener("click", function(){ openOverlay("import-overlay"); });
+$("btn-do-import").addEventListener("click", function(){
+  var dim=daysInMonth(month);
+  var lines=$("import-text").value.split(/\r?\n/).filter(function(l){return l.trim()!=="";});
+  var count=0, unmatched=[];
+  lines.forEach(function(line){
+    var cols=line.split("\t").map(function(c){return c.trim();});
+    if (cols.length<3) return;
+    if (cols[0]==="工號"||cols[1]==="姓名") return;
+    var guard=
+      state.guards.filter(function(g){return g.empNo&&g.empNo===cols[0];})[0]||
+      state.guards.filter(function(g){return g.name===cols[1];})[0]||
+      state.guards.filter(function(g){return g.name===cols[0];})[0];
+    if (!guard){ unmatched.push(cols[1]||cols[0]||"?"); return; }
+    cols.slice(2).forEach(function(cellText,i){
+      var day=i+1;
+      if (day>dim) return;
+      var parsed=parseCell(cellText);
+      if (parsed){
+        state.cells[guard.id+"|"+month+"-"+pad(day)]=parsed;
+        count++;
+      }
+    });
+  });
+  if (count===0){
+    notice(unmatched.length
+      ? "匯入失敗：找不到警衛「"+unmatched.join("、")+"」，請先在警衛名單新增。"
+      : "匯入失敗：貼上的內容讀不到班別，請從 Excel 整列複製再貼上。");
+    return;
+  }
+  saveState(); render();
+  closeOverlay($("import-overlay"));
+  notice(unmatched.length
+    ? "有 "+unmatched.length+" 人不在名單內（"+unmatched.join("、")+"），其餘已匯入 "+count+" 格。"
+    : "已匯入 "+count+" 格班表。");
+});
+
+/* ---------- 匯出：Excel / 文字 / Email ---------- */
+function rosterHeaders(){
+  var dim=daysInMonth(month), headers=["工號","姓名"];
+  for (var d=1; d<=dim; d++) headers.push(month+"-"+pad(d));
+  return headers;
+}
+function rosterRows(){
+  var dim=daysInMonth(month);
+  return state.guards.map(function(g){
+    var row=[g.empNo,g.name];
+    for (var d=1; d<=dim; d++){
+      var cell=state.cells[g.id+"|"+month+"-"+pad(d)];
+      row.push(cell?fullLabel(cell.shift,cell.marker):"");
+    }
+    return row;
+  });
+}
+function downloadExcel(){
+  var p=monthParts(month), dim=daysInMonth(month);
+  var blob=buildRosterXlsx({
+    title:p.y+"年"+p.m+"月班表",
+    headers:rosterHeaders(),
+    rows:rosterRows(),
+    colWidths:[12,12].concat(Array.from({length:dim},function(){return 19;}))
+  });
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  a.href=url;
+  a.download="警衛班表_"+month+".xlsx";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+}
+$("btn-excel").addEventListener("click", function(){
+  downloadExcel();
+  notice("Excel 已下載。");
+});
+$("btn-copy").addEventListener("click", function(){
+  var text=[rosterHeaders().join("\t")]
+    .concat(rosterRows().map(function(r){return r.join("\t");})).join("\n");
+  function done(){ notice("班表文字已複製，可貼到 Email 或 LINE。"); }
+  function fail(){ notice("複製失敗，請改用下載 Excel。"); }
+  if (navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done,fail);
+  } else {
+    var ta=document.createElement("textarea");
+    ta.value=text; document.body.appendChild(ta);
+    ta.select();
+    try{ document.execCommand("copy")?done():fail(); }catch(e){ fail(); }
+    ta.remove();
+  }
+});
+
+/* 人事 Email：填一次就記住 */
+var hrInput=$("hr-email");
+hrInput.value=state.hrEmail||"";
+hrInput.addEventListener("change", function(){
+  state.hrEmail=hrInput.value.trim();
+  saveState();
+  if (state.hrEmail) notice("人事 Email 已儲存。");
+});
+$("btn-email").addEventListener("click", function(){
+  var email=hrInput.value.trim();
+  if (!email){
+    notice("請先在右邊填人事的 Email，再按寄給人事。");
+    hrInput.focus();
+    return;
+  }
+  state.hrEmail=email; saveState();
+  downloadExcel();
+  var p=monthParts(month);
+  var subject=p.y+"年"+p.m+"月警衛班表";
+  var body=["人事您好","","附件為 "+p.y+" 年 "+p.m+" 月警衛班表（Excel 檔：警衛班表_"+month+
+    ".xlsx），請查收。","（檔案已下載到電腦，請夾帶附件後寄出。）","","主任"].join("\n");
+  var mail=document.createElement("a");
+  mail.href="mailto:"+encodeURIComponent(email)+
+    "?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);
+  document.body.appendChild(mail);
+  mail.click();
+  mail.remove();
+  notice("Excel 已下載，Email 已開啟：請把剛下載的檔案夾帶附件後寄出。");
+});
+
+/* ---------- 最小 .xlsx 產生器（Office 可直接開啟） ---------- */
+function xesc(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function colName(n){
+  var s="",x=n;
+  while(x>0){ var r=(x-1)%26; s=String.fromCharCode(65+r)+s; x=Math.floor((x-1)/26); }
+  return s;
+}
+var CRC_TABLE=(function(){
+  var table=new Uint32Array(256);
+  for (var i=0;i<256;i++){
+    var c=i;
+    for (var k=0;k<8;k++) c=c&1?0xedb88320^(c>>>1):c>>>1;
+    table[i]=c>>>0;
+  }
+  return table;
+})();
+function crc32(bytes){
+  var crc=0xffffffff;
+  for (var i=0;i<bytes.length;i++)
+    crc=(CRC_TABLE[(crc^bytes[i])&0xff])^(crc>>>8);
+  return (crc^0xffffffff)>>>0;
+}
+function zipStored(files){
+  var encoder=new TextEncoder(), chunks=[], central=[], offset=0;
+  files.forEach(function(f){
+    var nameBytes=encoder.encode(f.name), crc=crc32(f.data);
+    var local=new DataView(new ArrayBuffer(30));
+    local.setUint32(0,0x04034b50,true);
+    local.setUint16(4,20,true);
+    local.setUint16(6,0x0800,true);
+    local.setUint16(8,0,true);
+    local.setUint16(10,0,true);
+    local.setUint16(12,0x21,true);
+    local.setUint32(14,crc,true);
+    local.setUint32(18,f.data.length,true);
+    local.setUint32(22,f.data.length,true);
+    local.setUint16(26,nameBytes.length,true);
+    local.setUint16(28,0,true);
+    chunks.push(new Uint8Array(local.buffer),nameBytes,f.data);
+    var cen=new DataView(new ArrayBuffer(46));
+    cen.setUint32(0,0x02014b50,true);
+    cen.setUint16(4,20,true);
+    cen.setUint16(6,20,true);
+    cen.setUint16(8,0x0800,true);
+    cen.setUint16(12,0x21,true);
+    cen.setUint32(16,crc,true);
+    cen.setUint32(20,f.data.length,true);
+    cen.setUint32(24,f.data.length,true);
+    cen.setUint16(28,nameBytes.length,true);
+    cen.setUint32(42,offset,true);
+    central.push(new Uint8Array(cen.buffer),nameBytes);
+    offset+=30+nameBytes.length+f.data.length;
+  });
+  var centralSize=central.reduce(function(n,c){return n+c.length;},0);
+  var end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);
+  end.setUint16(8,files.length,true);
+  end.setUint16(10,files.length,true);
+  end.setUint32(12,centralSize,true);
+  end.setUint32(16,offset,true);
+  return new Blob(chunks.concat(central,[new Uint8Array(end.buffer)]),
+    {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+function buildRosterXlsx(sheet){
+  var encoder=new TextEncoder();
+  function cell(row,col,value,style){
+    return value===""
+      ? '<c r="'+colName(col)+row+'" s="'+style+'"/>'
+      : '<c r="'+colName(col)+row+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+
+        xesc(value)+"</t></is></c>";
+  }
+  var cols=sheet.colWidths.map(function(w,i){
+    return '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>';
+  }).join("");
+  var headerRow='<row r="1" ht="22" customHeight="1">'+
+    sheet.headers.map(function(h,i){return cell(1,i+1,h,1);}).join("")+"</row>";
+  var bodyRows=sheet.rows.map(function(r,ri){
+    return '<row r="'+(ri+2)+'" ht="20" customHeight="1">'+
+      r.map(function(v,ci){return cell(ri+2,ci+1,v,ci<2?2:3);}).join("")+"</row>";
+  }).join("");
+  var sheetXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<sheetViews><sheetView workbookViewId="0"><pane xSplit="2" ySplit="1" topLeftCell="C2" activePane="bottomRight" state="frozen"/>'+
+    '<selection pane="bottomRight" activeCell="C2" sqref="C2"/></sheetView></sheetViews>'+
+    "<cols>"+cols+"</cols><sheetData>"+headerRow+bodyRows+"</sheetData></worksheet>";
+  var stylesXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
+    '<fonts count="2"><font><sz val="11"/><name val="Microsoft JhengHei"/></font>'+
+    '<font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Microsoft JhengHei"/></font></fonts>'+
+    '<fills count="3"><fill><patternFill patternType="none"/></fill>'+
+    '<fill><patternFill patternType="gray125"/></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF1E3A5F"/><bgColor rgb="FF1E3A5F"/></patternFill></fill></fills>'+
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'+
+    '<border><left style="thin"><color rgb="FFB8C4D4"/></left><right style="thin"><color rgb="FFB8C4D4"/></right>'+
+    '<top style="thin"><color rgb="FFB8C4D4"/></top><bottom style="thin"><color rgb="FFB8C4D4"/></bottom><diagonal/></border></borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="4">'+
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'+
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'+
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'+
+    "</cellXfs></styleSheet>";
+  var workbookXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '+
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+    '<sheets><sheet name="'+xesc(sheet.title)+'" sheetId="1" r:id="rId1"/></sheets></workbook>';
+  var contentTypes='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+    '<Default Extension="xml" ContentType="application/xml"/>'+
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'+
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+  var rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  var workbookRels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'+
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  return zipStored([
+    {name:"[Content_Types].xml",data:encoder.encode(contentTypes)},
+    {name:"_rels/.rels",data:encoder.encode(rels)},
+    {name:"xl/workbook.xml",data:encoder.encode(workbookXml)},
+    {name:"xl/_rels/workbook.xml.rels",data:encoder.encode(workbookRels)},
+    {name:"xl/worksheets/sheet1.xml",data:encoder.encode(sheetXml)},
+    {name:"xl/styles.xml",data:encoder.encode(stylesXml)}
+  ]);
+}
+
+render();
+</script>
+</body>
+</html>

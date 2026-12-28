@@ -1,0 +1,935 @@
+<!doctype html>
+<!--
+  排班表（公開版）— 單一 HTML 檔案，可直接放到 GitHub Pages 使用。
+  不用登入、不用下載 App，iPhone / Android 開連結就能排班。
+  傳 LINE 走既有的通知 Worker（apex-line-notify，target: roster → 假表群組）。
+-->
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <!-- maximum-scale/user-scalable + touch-action: manipulation below stop
+         the phone auto-zooming (double-tap on dates, focusing 姓名/工號). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <!-- SHIFTAR-style white calendar: stays light like the reference. -->
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>排班表</title>
+    <meta name="description" content="排班表：選班別、點日期，排完傳到 LINE。" />
+    <style>
+      /* touch-action: manipulation disables double-tap zoom (rapidly tapping
+         dates to paint shifts must not zoom the page); scrolling still works. */
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+      html, body { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: #fafafa;
+        color: #1f1f1f;
+        font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+        font-weight: 600;
+      }
+      button { font: inherit; cursor: pointer; background: none; border: none; color: inherit; padding: 0; }
+      input, textarea { font: inherit; }
+
+      .app {
+        max-width: 48rem;
+        margin: 0 auto;
+        /* min-height (not fixed height) so loosened sections can push the
+           page taller and scroll instead of crushing the calendar. */
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* Month header */
+      .month-head {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 12px 16px 2px;
+      }
+      .month-head .side { flex: 1; min-width: 0; display: flex; }
+      .month-head .side.right {
+        justify-content: flex-end; align-items: baseline; gap: 6px;
+        white-space: nowrap; font-size: 16px; font-weight: 700; line-height: 1.25;
+      }
+      .month-head .side.right .yr { color: #595959; }
+      .back-btn {
+        min-height: 36px; padding: 2px 10px; border: 1px solid #d9d9d9; border-radius: 999px;
+        background: #fff; font-size: 13px; font-weight: 700; color: #595959; display: none;
+      }
+      .back-btn.show { display: block; }
+      .month-nav { display: flex; align-items: center; }
+      .month-nav .arrow {
+        width: 40px; height: 40px; display: flex; align-items: center; justify-content: center;
+        font-size: 26px; font-weight: 700; color: #595959;
+      }
+      .month-nav h1 { margin: 0; font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+
+      /* Name / employee id: two roomy fields, hint on its own line below
+         instead of being squeezed into the leftover space on the right. */
+      .identity {
+        display: grid; grid-template-columns: 1fr 1fr;
+        gap: 4px 20px; padding: 8px 16px 6px;
+      }
+      .identity label { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; white-space: nowrap; min-width: 0; }
+      .identity input {
+        flex: 1; min-width: 0; height: 40px; border: none; border-bottom: 1px solid #d9d9d9;
+        background: transparent; padding: 0 4px; font-size: 16px; font-weight: 700; color: #1f1f1f;
+        outline: none; border-radius: 0;
+      }
+      .identity input:focus { border-bottom-color: #29a8e0; }
+      /* Input text stays at 16px: iOS auto-zooms into any field under 16px. */
+      .identity input::placeholder { font-size: 16px; font-weight: 600; color: #595959; }
+      .identity .hint {
+        grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: #595959;
+        line-height: 1.5;
+      }
+
+      /* Shift brush palette: two rows of four on phones (A/B/C/休假, then
+         例假/國定假日/清除) so nothing overlaps. 國定假日 spans two
+         columns, giving its four characters room at full size. */
+      .palette { padding: 8px 12px 0; }
+      .palette .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .brush {
+        height: 54px; border-radius: 16px; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; white-space: nowrap; font-weight: 700;
+        line-height: 1.2; color: #1a1a1a; min-width: 0; padding: 4px 2px;
+      }
+      .brush:nth-child(6) { grid-column: span 2; }
+      .brush .lbl { font-size: 16px; }
+      .brush .lbl.long { font-size: 16px; }
+      .brush .tm { font-size: 12px; opacity: 0.75; }
+      .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; padding: 4px 4px 0; }
+      .actions button { min-height: 40px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+      .actions .fill { color: #1a7fb8; }
+      .actions .clear { color: #595959; }
+      .actions .clear.confirm { color: #c0392b; }
+      .actions .tip { margin-left: auto; font-size: 13px; font-weight: 700; color: #595959; line-height: 1.5; }
+
+      /* Calendar */
+      .weekdays {
+        display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
+        border-bottom: 1px solid #d9d9d9; margin-top: 6px;
+      }
+      .weekdays div { padding: 6px 0; font-size: 14px; font-weight: 700; line-height: 1.3; }
+      .weekdays .sun { color: #f0644c; }
+      .weekdays .sat { color: #4a90d9; }
+      .calendar {
+        /* Rows keep a comfortable minimum height; on short screens the
+           page scrolls a little instead of squashing the day cells. */
+        flex: 1; min-height: 372px; display: grid;
+        grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, minmax(62px, 1fr));
+      }
+      .day {
+        display: flex; flex-direction: column; overflow: hidden; text-align: left;
+        border-bottom: 1px solid #e3e3e3; border-right: 1px solid #e3e3e3; min-height: 0;
+      }
+      .day:nth-child(7n) { border-right: none; }
+      /* Grey prev/next-month days are inert (disabled): tapping one must
+         never jump the calendar to another month. */
+      .day.out { opacity: 0.4; cursor: default; }
+      .day:disabled { color: inherit; -webkit-text-fill-color: currentColor; }
+      .day.missing { box-shadow: inset 0 0 0 2px #e05252; }
+      .day .num { display: block; padding: 5px 0 4px 6px; font-size: 18px; font-weight: 700; line-height: 1; }
+      .day .num.sun { color: #f0644c; }
+      .day .num.sat { color: #4a90d9; }
+      .day .num.today { background: #29a8e0; color: #fff; margin-right: 2px; }
+      .day .pill {
+        margin: 4px 3px 0; flex-shrink: 0; border-radius: 999px; padding: 4px 2px;
+        text-align: center; font-size: 13px; font-weight: 700; line-height: 1;
+        color: #1a1a1a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .day .pill.long { font-size: 11px; }
+
+      /* Counts + notice */
+      .counts {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px;
+        padding: 12px 16px 0; font-size: 14px; font-weight: 700; line-height: 1.5;
+      }
+      .counts .item { display: flex; align-items: center; gap: 4px; }
+      .counts .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+      .counts .left { color: #c0392b; }
+      .counts .left.done { color: #595959; }
+      .notice {
+        margin: 10px 16px 0; border-radius: 10px; background: #e6f4fb; color: #146c94;
+        padding: 10px 14px; font-size: 14px; font-weight: 700; line-height: 1.55; display: none;
+      }
+      .notice.show { display: block; }
+
+      /* LINE actions */
+      .line-actions { padding: 12px 16px 0; display: flex; flex-direction: column; gap: 10px; }
+      .line-actions .row { display: flex; gap: 10px; }
+      .line-btn {
+        flex: 1; min-width: 0; min-height: 50px; border-radius: 999px; display: flex; align-items: center;
+        justify-content: center; text-align: center; font-size: 15px; font-weight: 700;
+        line-height: 1.3; text-decoration: none; padding: 6px 10px;
+      }
+      .line-btn.share { border: 2px solid #06c755; background: #fff; color: #04963f; }
+      .line-btn.push { background: #06c755; color: #fff; }
+      .line-btn.push.confirm { background: #c0392b; }
+      .line-btn.image { border: 2px solid #29a8e0; background: #fff; color: #146c94; }
+      .line-btn:disabled { opacity: 0.55; }
+      .sheet img.preview { width: 100%; border: 1px solid #d9d9d9; border-radius: 12px; display: block; }
+      .sheet .download-btn {
+        flex: 1; min-height: 50px; border-radius: 999px; background: #29a8e0; color: #fff;
+        font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+        text-decoration: none;
+      }
+
+      /* Submit bar: sticky so it stays reachable while the loosened page
+         scrolls on shorter phones. */
+      .submit-bar {
+        position: sticky; bottom: 0; z-index: 10;
+        border-top: 1px solid #d9d9d9; background: #ffffff; margin-top: 14px;
+        box-shadow: 0 -6px 16px rgba(0,0,0,0.06);
+      }
+      .submit-bar .inner {
+        display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+        padding-bottom: calc(10px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .submit-bar .progress { flex: 1; min-width: 0; }
+      .submit-bar .progress .big { font-size: 15px; font-weight: 700; line-height: 1.3; }
+      .submit-bar .progress .small {
+        font-size: 13px; font-weight: 700; color: #595959; line-height: 1.3;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .submit-btn {
+        min-height: 46px; padding: 0 26px; border-radius: 999px; background: #29a8e0;
+        color: #fff; font-size: 17px; font-weight: 700; white-space: nowrap;
+      }
+      .submit-btn:active { background: #1a8fc4; }
+
+      /* Summary sheet */
+      .sheet-backdrop {
+        position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,0.35);
+        display: none; align-items: flex-end; justify-content: center;
+      }
+      .sheet-backdrop.show { display: flex; }
+      .sheet {
+        width: 100%; max-width: 48rem; max-height: 88dvh; overflow-y: auto;
+        background: #fff; border-radius: 18px 18px 0 0; padding: 14px 16px;
+        padding-bottom: calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+      }
+      .sheet .head { display: flex; align-items: center; justify-content: space-between; }
+      .sheet h2 { margin: 0; font-size: 19px; font-weight: 800; }
+      .sheet .close {
+        width: 38px; height: 38px; border-radius: 50%; background: #ececec;
+        font-size: 17px; font-weight: 700; color: #333;
+      }
+      .sheet .guide { margin: 6px 0 10px; font-size: 15px; font-weight: 700; color: #146c94; line-height: 1.5; }
+      .sheet textarea {
+        width: 100%; height: 300px; border: 1px solid #d9d9d9; border-radius: 12px;
+        padding: 12px; font-size: 16px; font-weight: 600; line-height: 1.6; color: #1f1f1f;
+        background: #fafafa; resize: none; outline: none;
+      }
+      .sheet textarea:focus { border-color: #29a8e0; }
+      .sheet .btns { display: flex; gap: 10px; margin-top: 12px; }
+      .sheet .copy-btn {
+        flex: 1; min-height: 50px; border-radius: 999px; background: #29a8e0;
+        color: #fff; font-size: 17px; font-weight: 700;
+      }
+      .sheet .copy-btn:active { background: #1a8fc4; }
+      .sheet .back-edit {
+        min-height: 50px; padding: 0 22px; border-radius: 999px; border: 1px solid #d9d9d9;
+        background: #fff; font-size: 16px; font-weight: 700; color: #1f1f1f;
+      }
+      .sheet .copied { margin: 10px 0 0; text-align: center; font-size: 15px; font-weight: 700; color: #1e7d32; display: none; }
+      .sheet .copied.show { display: block; }
+
+      @media (min-width: 640px) {
+        .month-head { padding: 16px 20px 4px; }
+        .month-nav h1 { font-size: 48px; }
+        .month-head .side.right { font-size: 17px; }
+        /* Wide screens have room for the hint beside the fields again. */
+        .identity { grid-template-columns: 1fr 1fr auto; align-items: center; padding: 10px 20px 8px; }
+        .identity .hint { grid-column: auto; }
+        .palette { padding: 10px 16px 0; }
+        /* All seven brushes fit comfortably in one row at this width. */
+        .palette .row { grid-template-columns: repeat(7, 1fr); gap: 10px; }
+        .brush { height: 58px; }
+        .brush:nth-child(6) { grid-column: auto; }
+        .brush .lbl, .brush .lbl.long { font-size: 17px; }
+        .brush .tm { font-size: 13px; }
+        .weekdays div { font-size: 16px; padding: 8px 0; }
+        .calendar { min-height: 480px; grid-template-rows: repeat(6, minmax(80px, 1fr)); }
+        .day .num { font-size: 24px; padding: 6px 0 5px 8px; }
+        .day .pill { font-size: 14px; padding: 5px 6px; margin: 5px 4px 0; }
+        .day .pill.long { font-size: 14px; }
+        .counts { padding: 14px 20px 0; font-size: 15px; }
+        .line-actions { padding: 14px 20px 0; }
+        .submit-bar .progress .big { font-size: 16px; }
+        .submit-btn { padding: 0 36px; font-size: 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <div class="month-head">
+          <div class="side">
+            <button type="button" class="back-btn" id="backBtn">回12月</button>
+          </div>
+          <div class="month-nav">
+            <button type="button" class="arrow" id="prevBtn" aria-label="上個月">‹</button>
+            <h1 id="monthBig" aria-label="2026年12月">12</h1>
+            <button type="button" class="arrow" id="nextBtn" aria-label="下個月">›</button>
+          </div>
+          <div class="side right">
+            <div id="monthLabel">12月</div>
+            <div class="yr" id="yearLabel">2026</div>
+          </div>
+        </div>
+        <div class="identity">
+          <label>姓名
+            <input id="nameInput" type="text" placeholder="請填姓名" autocomplete="name" />
+          </label>
+          <label>工號
+            <input id="idInput" type="text" placeholder="請填工號" autocomplete="off" />
+          </label>
+          <span class="hint">填自己的就好</span>
+        </div>
+      </header>
+
+      <section class="palette" aria-label="選擇班別">
+        <div class="row" id="brushRow"></div>
+        <div class="actions">
+          <button type="button" class="fill" id="fillBtn">空白都填日B班</button>
+          <button type="button" class="clear" id="clearBtn">清除全部</button>
+          <span class="tip">先選班別，再點日期</span>
+        </div>
+      </section>
+
+      <div class="weekdays" aria-hidden="true">
+        <div class="sun">週日</div><div>週一</div><div>週二</div><div>週三</div>
+        <div>週四</div><div>週五</div><div class="sat">週六</div>
+      </div>
+      <div class="calendar" id="calendar"></div>
+
+      <section class="counts" id="counts" aria-label="本月統計"></section>
+      <p class="notice" id="notice" role="status"></p>
+
+      <section class="line-actions" aria-label="傳 LINE">
+        <div class="row">
+          <a class="line-btn share" id="lineShareBtn" href="#" target="_blank" rel="noreferrer">一鍵分享到 LINE</a>
+          <button type="button" class="line-btn push" id="pushLineBtn">自動推到假表群組</button>
+        </div>
+        <div class="row">
+          <button type="button" class="line-btn image" id="makeImageBtn">產生月曆圖片</button>
+          <button type="button" class="line-btn push" id="pushImageBtn">推圖片到假表群組</button>
+        </div>
+      </section>
+
+      <div class="submit-bar">
+        <div class="inner">
+          <div class="progress">
+            <div class="big" id="progressBig">已排 0 / 31 天</div>
+            <div class="small" id="progressSmall">還差 31 天排完才能送出</div>
+          </div>
+          <button type="button" class="submit-btn" id="submitBtn">送出班表</button>
+        </div>
+      </div>
+    </main>
+
+    <div class="sheet-backdrop" id="sheetBackdrop" role="presentation">
+      <section class="sheet" aria-label="班表摘要">
+        <div class="head">
+          <h2>班表摘要</h2>
+          <button type="button" class="close" id="closeSheetBtn" aria-label="關閉班表摘要">✕</button>
+        </div>
+        <p class="guide">按「複製班表」，再貼到 LINE 傳給後台，就完成了。</p>
+        <textarea id="summaryText" readonly aria-label="可以複製的班表摘要"></textarea>
+        <div class="btns">
+          <button type="button" class="back-edit" id="backEditBtn">回去修改</button>
+          <button type="button" class="copy-btn" id="copyBtn">複製班表</button>
+        </div>
+        <p class="copied" id="copiedMsg">已複製！打開 LINE 貼上傳給後台就可以。</p>
+      </section>
+    </div>
+
+    <div class="sheet-backdrop" id="imageBackdrop" role="presentation">
+      <section class="sheet" aria-label="月曆圖片">
+        <div class="head">
+          <h2>月曆圖片</h2>
+          <button type="button" class="close" id="closeImageBtn" aria-label="關閉月曆圖片">✕</button>
+        </div>
+        <p class="guide">這張就是會推到假表群組的圖片，可以先下載下來看。</p>
+        <img class="preview" id="imagePreview" alt="本月班表月曆圖片" />
+        <div class="btns">
+          <button type="button" class="back-edit" id="backEditImageBtn">回去修改</button>
+          <a class="download-btn" id="downloadImageBtn" href="#" download="班表.png">下載圖片</a>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      // SHIFTAR-style pills: A班 light blue, 日B班 indigo (night), C班 peach
+      // (evening into night), days off pink, national holiday purple.
+      var SHIFTS = [
+        { code: "shift_a", label: "A班", time: "07-19", color: "#1a7fb8", pill: "#a9ddf6" },
+        { code: "night_b", label: "日B班", time: "19-07", color: "#3b4fa0", pill: "#bcc9f5" },
+        { code: "shift_c", label: "C班", time: "17-05", color: "#b35c00", pill: "#ffd9a8" },
+        { code: "rest", label: "休假", time: "", color: "#d94f70", pill: "#ffc7d1" },
+        { code: "regular_off", label: "例假", time: "", color: "#d94f70", pill: "#ffc7d1" },
+        { code: "holiday", label: "國定假日", time: "", color: "#7a5fc0", pill: "#ddd2f7" }
+      ];
+      var SHIFT_BY_CODE = {};
+      SHIFTS.forEach(function (s) { SHIFT_BY_CODE[s.code] = s; });
+      var WEEKDAY_SHORT = ["日", "一", "二", "三", "四", "五", "六"];
+
+      // Everyone who opens the link gets their own blank roster; nothing is
+      // saved or shared, so nobody sees anyone else's shifts.
+      var year = 2026;
+      var month = 12; // 1-12
+      var brush = "night_b";
+      var showMissing = false;
+      var confirmClear = false;
+      var confirmPushLine = false;
+      var confirmPushImage = false;
+      var pushingLine = false;
+      var pushingImage = false;
+      // Shared LINE notify Worker; target "roster" routes to the 假表群組
+      // (not the visitor group). The Worker holds the LINE token/group ids.
+      var LINE_WORKER_URL = "https://apex-line-notify.t931512884.workers.dev";
+      var byMonth = {}; // "2026-12" -> { "1": "shift_a", ... }
+
+      var nameInput = document.getElementById("nameInput");
+      var idInput = document.getElementById("idInput");
+      var calendarEl = document.getElementById("calendar");
+      var countsEl = document.getElementById("counts");
+      var noticeEl = document.getElementById("notice");
+      var clearBtn = document.getElementById("clearBtn");
+      var backBtn = document.getElementById("backBtn");
+
+      function pad(n) { return String(n).padStart(2, "0"); }
+      function yearMonthOf(y, m) { return y + "-" + pad(m); }
+      function assignments() {
+        var key = yearMonthOf(year, month);
+        if (!byMonth[key]) byMonth[key] = {};
+        return byMonth[key];
+      }
+      function daysInMonth() { return new Date(year, month, 0).getDate(); }
+      function setNotice(text) {
+        noticeEl.textContent = text || "";
+        noticeEl.className = "notice" + (text ? " show" : "");
+      }
+
+      // Brush palette
+      var brushRow = document.getElementById("brushRow");
+      var brushBtns = {};
+      SHIFTS.forEach(function (shift) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "brush";
+        btn.style.backgroundColor = shift.pill;
+        btn.setAttribute("aria-label", shift.time ? shift.label + " " + shift.time : shift.label);
+        var lbl = document.createElement("span");
+        lbl.className = "lbl" + (shift.label.length > 2 ? " long" : "");
+        lbl.textContent = shift.label;
+        btn.appendChild(lbl);
+        if (shift.time) {
+          var tm = document.createElement("span");
+          tm.className = "tm";
+          tm.textContent = shift.time;
+          btn.appendChild(tm);
+        }
+        btn.addEventListener("click", function () { brush = shift.code; renderBrushes(); });
+        brushRow.appendChild(btn);
+        brushBtns[shift.code] = { btn: btn, color: shift.color };
+      });
+      var eraseBtn = document.createElement("button");
+      eraseBtn.type = "button";
+      eraseBtn.className = "brush";
+      eraseBtn.style.backgroundColor = "#ececec";
+      eraseBtn.style.color = "#333333";
+      eraseBtn.innerHTML = '<span class="lbl">清除</span>';
+      eraseBtn.addEventListener("click", function () { brush = "erase"; renderBrushes(); });
+      brushRow.appendChild(eraseBtn);
+      brushBtns.erase = { btn: eraseBtn, color: "#777777" };
+
+      function renderBrushes() {
+        Object.keys(brushBtns).forEach(function (code) {
+          var entry = brushBtns[code];
+          var selected = brush === code;
+          entry.btn.style.boxShadow = selected ? "inset 0 0 0 3px " + entry.color : "none";
+          entry.btn.setAttribute("aria-pressed", selected ? "true" : "false");
+        });
+      }
+
+      function moveMonth(delta) {
+        var next = new Date(year, month - 1 + delta, 1);
+        year = next.getFullYear();
+        month = next.getMonth() + 1;
+        showMissing = false;
+        confirmClear = false;
+        confirmPushLine = false; confirmPushImage = false;
+        setNotice("");
+        render();
+      }
+      document.getElementById("prevBtn").addEventListener("click", function () { moveMonth(-1); });
+      document.getElementById("nextBtn").addEventListener("click", function () { moveMonth(1); });
+      backBtn.addEventListener("click", function () {
+        year = 2026; month = 12; showMissing = false; confirmClear = false; confirmPushLine = false; confirmPushImage = false; setNotice(""); render();
+      });
+
+      document.getElementById("fillBtn").addEventListener("click", function () {
+        var a = assignments();
+        for (var day = 1; day <= daysInMonth(); day++) {
+          if (!a[String(day)]) a[String(day)] = "night_b";
+        }
+        confirmClear = false;
+        confirmPushLine = false; confirmPushImage = false;
+        setNotice("空白的日期都先填了日B班，再點A班、C班、休假、例假、國定假日去改就可以。");
+        render();
+      });
+
+      clearBtn.addEventListener("click", function () {
+        if (!confirmClear) { confirmClear = true; renderClearBtn(); return; }
+        byMonth[yearMonthOf(year, month)] = {};
+        confirmClear = false;
+        confirmPushLine = false; confirmPushImage = false;
+        setNotice("這個月的班表已清除，可以重新排。");
+        render();
+      });
+      function renderClearBtn() {
+        clearBtn.textContent = confirmClear ? "確定清除整個月？" : "清除全部";
+        clearBtn.className = "clear" + (confirmClear ? " confirm" : "");
+      }
+
+      function tapDay(day) {
+        var a = assignments();
+        if (brush === "erase") { delete a[String(day)]; }
+        else { a[String(day)] = brush; }
+        confirmClear = false;
+        confirmPushLine = false; confirmPushImage = false;
+        render();
+      }
+
+      function render() {
+        renderBrushes();
+        renderClearBtn();
+        var big = document.getElementById("monthBig");
+        big.textContent = month;
+        big.setAttribute("aria-label", year + "年" + month + "月");
+        document.getElementById("monthLabel").textContent = month + "月";
+        document.getElementById("yearLabel").textContent = year;
+        backBtn.className = "back-btn" + (year === 2026 && month === 12 ? "" : " show");
+
+        var today = new Date();
+        var firstWeekday = new Date(year, month - 1, 1).getDay();
+        var start = new Date(year, month - 1, 1 - firstWeekday);
+        var a = assignments();
+
+        calendarEl.innerHTML = "";
+        for (var i = 0; i < 42; i++) {
+          (function () {
+            var date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+            var day = date.getDate();
+            var weekday = date.getDay();
+            var inMonth = date.getFullYear() === year && date.getMonth() === month - 1;
+            var monthAssignments = byMonth[yearMonthOf(date.getFullYear(), date.getMonth() + 1)] || {};
+            var code = monthAssignments[String(day)];
+            var shift = code ? SHIFT_BY_CODE[code] : null;
+            var isToday = date.getFullYear() === today.getFullYear() &&
+              date.getMonth() === today.getMonth() && day === today.getDate();
+
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "day" + (inMonth ? "" : " out") +
+              (inMonth && showMissing && !code ? " missing" : "");
+            btn.setAttribute("aria-label", inMonth
+              ? month + "月" + day + "日" + (shift ? " " + shift.label : " 未排班")
+              : (date.getMonth() + 1) + "月" + day + "日");
+            // Grey days from the neighbouring months are display-only.
+            // They used to jump the calendar when tapped, which read as the
+            // month changing by itself; the ‹ › arrows are now the only way
+            // to change month.
+            if (!inMonth) btn.disabled = true;
+
+            var num = document.createElement("span");
+            num.className = "num" + (isToday ? " today" : weekday === 0 ? " sun" : weekday === 6 ? " sat" : "");
+            num.textContent = day;
+            btn.appendChild(num);
+
+            if (shift) {
+              var pill = document.createElement("span");
+              pill.className = "pill" + (shift.label.length > 3 ? " long" : "");
+              pill.style.backgroundColor = shift.pill;
+              pill.textContent = shift.label;
+              btn.appendChild(pill);
+            }
+
+            if (inMonth) {
+              btn.addEventListener("click", function () { tapDay(day); });
+            }
+            calendarEl.appendChild(btn);
+          })();
+        }
+
+        // Counts + progress
+        var counts = {};
+        SHIFTS.forEach(function (s) { counts[s.code] = 0; });
+        Object.keys(a).forEach(function (day) { counts[a[day]] += 1; });
+        var assigned = Object.keys(a).length;
+        var missing = daysInMonth() - assigned;
+
+        countsEl.innerHTML = "";
+        SHIFTS.forEach(function (shift) {
+          var item = document.createElement("span");
+          item.className = "item";
+          var dot = document.createElement("span");
+          dot.className = "dot";
+          dot.style.backgroundColor = shift.pill;
+          item.appendChild(dot);
+          item.appendChild(document.createTextNode(shift.label + " " + counts[shift.code] + "天"));
+          countsEl.appendChild(item);
+        });
+        var left = document.createElement("span");
+        left.className = "left" + (missing === 0 ? " done" : "");
+        left.textContent = "未排 " + missing + "天";
+        countsEl.appendChild(left);
+
+        document.getElementById("progressBig").textContent =
+          "已排 " + assigned + " / " + daysInMonth() + " 天";
+        renderLineBtns();
+        document.getElementById("progressSmall").textContent =
+          missing > 0 ? "還差 " + missing + " 天排完才能送出" : "排完了，可以送出";
+      }
+
+      // Submit: show a copyable summary to paste into LINE for the back office.
+      var sheetBackdrop = document.getElementById("sheetBackdrop");
+      var summaryText = document.getElementById("summaryText");
+      var copiedMsg = document.getElementById("copiedMsg");
+
+      function buildSummary() {
+        var a = assignments();
+        var counts = {};
+        SHIFTS.forEach(function (s) { counts[s.code] = 0; });
+        var lines = [
+          year + "年" + month + "月班表",
+          "姓名：" + nameInput.value.trim(),
+          "工號：" + idInput.value.trim(),
+          "————————"
+        ];
+        for (var day = 1; day <= daysInMonth(); day++) {
+          var shift = SHIFT_BY_CODE[a[String(day)]];
+          counts[shift.code] += 1;
+          var weekday = WEEKDAY_SHORT[new Date(year, month - 1, day).getDay()];
+          lines.push(month + "/" + day + "（" + weekday + "）" + shift.label +
+            (shift.time ? " " + shift.time : ""));
+        }
+        lines.push("————————");
+        lines.push("統計：" + SHIFTS.map(function (s) {
+          return s.label + " " + counts[s.code] + "天";
+        }).join("、"));
+        return lines.join("\n");
+      }
+
+      document.getElementById("submitBtn").addEventListener("click", function () {
+        if (!nameInput.value.trim() || !idInput.value.trim()) {
+          setNotice("送出前請先填姓名和工號（在月曆上面）。");
+          if (!nameInput.value.trim()) { nameInput.focus(); } else { idInput.focus(); }
+          return;
+        }
+        var missing = daysInMonth() - Object.keys(assignments()).length;
+        if (missing > 0) {
+          showMissing = true;
+          setNotice("還有 " + missing + " 天沒排班（紅色框起來的日子），排完才能送出。");
+          render();
+          return;
+        }
+        showMissing = false;
+        setNotice("");
+        summaryText.value = buildSummary();
+        copiedMsg.className = "copied";
+        sheetBackdrop.className = "sheet-backdrop show";
+      });
+
+      function closeSheet() { sheetBackdrop.className = "sheet-backdrop"; }
+      document.getElementById("closeSheetBtn").addEventListener("click", closeSheet);
+      document.getElementById("backEditBtn").addEventListener("click", closeSheet);
+      sheetBackdrop.addEventListener("click", function (event) {
+        if (event.target === sheetBackdrop) closeSheet();
+      });
+
+      document.getElementById("copyBtn").addEventListener("click", function () {
+        function done() { copiedMsg.className = "copied show"; }
+        function fallback() {
+          summaryText.focus();
+          summaryText.select();
+          summaryText.setSelectionRange(0, summaryText.value.length);
+          try {
+            if (document.execCommand("copy")) { done(); return; }
+          } catch (e) { /* fall through to manual copy hint */ }
+          copiedMsg.textContent = "已幫你選好文字，長按選「複製」，再貼到 LINE 傳給後台。";
+          copiedMsg.className = "copied show";
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(summaryText.value).then(done, fallback);
+        } else {
+          fallback();
+        }
+      });
+
+      // ---- 傳 LINE（跟測試版一樣的做法，推到假表群組）----
+      var lineShareBtn = document.getElementById("lineShareBtn");
+      var pushLineBtn = document.getElementById("pushLineBtn");
+      var pushImageBtn = document.getElementById("pushImageBtn");
+      var imageBackdrop = document.getElementById("imageBackdrop");
+
+      function renderLineBtns() {
+        pushLineBtn.textContent = pushingLine ? "傳送中…" :
+          confirmPushLine ? "確定推到假表群組？" : "自動推到假表群組";
+        pushLineBtn.className = "line-btn push" + (confirmPushLine ? " confirm" : "");
+        pushLineBtn.disabled = pushingLine;
+        pushImageBtn.textContent = pushingImage ? "傳送中…" :
+          confirmPushImage ? "確定推到假表群組？" : "推圖片到假表群組";
+        pushImageBtn.className = "line-btn push" + (confirmPushImage ? " confirm" : "");
+        pushImageBtn.disabled = pushingImage;
+        var ready = nameInput.value.trim() && idInput.value.trim() &&
+          Object.keys(assignments()).length === daysInMonth();
+        lineShareBtn.href = ready
+          ? "https://line.me/R/share?text=" + encodeURIComponent(buildSummary())
+          : "#";
+      }
+
+      // Same checks as 送出班表 before anything goes to LINE.
+      function checkReadyForLine(action) {
+        if (!nameInput.value.trim() || !idInput.value.trim()) {
+          setNotice(action + "前請先填姓名和工號（在月曆上面）。");
+          if (!nameInput.value.trim()) { nameInput.focus(); } else { idInput.focus(); }
+          return false;
+        }
+        var missing = daysInMonth() - Object.keys(assignments()).length;
+        if (missing > 0) {
+          showMissing = true;
+          setNotice("還有 " + missing + " 天沒排班（紅色框起來的日子），排完才能" + action + "。");
+          render();
+          return false;
+        }
+        showMissing = false;
+        return true;
+      }
+
+      lineShareBtn.addEventListener("click", function (event) {
+        if (!checkReadyForLine("分享到 LINE")) { event.preventDefault(); return; }
+        setNotice("已打開 LINE，選好要傳的人或群組送出就可以。");
+      });
+      nameInput.addEventListener("input", renderLineBtns);
+      idInput.addEventListener("input", renderLineBtns);
+
+      function notifyLine(isImage, imageData, done) {
+        var title = "【班表】" + nameInput.value.trim() + " " + year + "年" + month + "月班表";
+        var body = { title: title, text: buildSummary(), target: "roster" };
+        if (isImage) body.imageData = imageData;
+        var controller = window.AbortController ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, isImage ? 15000 : 8000) : null;
+        fetch(isImage ? LINE_WORKER_URL + "/image-push" : LINE_WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: controller ? controller.signal : undefined
+        }).then(function (res) {
+          if (timer) clearTimeout(timer);
+          if (res.ok) { done(null); return; }
+          var label = isImage ? "LINE 圖片沒送出" : "LINE 沒送出";
+          if (res.status === 404) done(label + "：通知 Worker 好像還沒部署。");
+          else if (isImage && (res.status === 400 || res.status === 413)) done(label + "：圖片被 Worker 拒絕了（可能太大或格式不對）。");
+          else if (res.status === 502) done(label + "：LINE 那邊拒絕了，請檢查 Worker 的 Token／群組 ID 設定。");
+          else done(label + "（Worker 回覆 " + res.status + "）。");
+        }).catch(function () {
+          if (timer) clearTimeout(timer);
+          done((isImage ? "LINE 圖片沒送出" : "LINE 沒送出") + "：連不到通知 Worker，請檢查網路後再試一次。");
+        });
+      }
+
+      pushLineBtn.addEventListener("click", function () {
+        if (pushingLine || !checkReadyForLine("傳 LINE")) return;
+        if (!confirmPushLine) {
+          confirmPushLine = true; confirmPushImage = false;
+          setNotice("再按一次「確定推到假表群組？」，班表文字就會自動傳到假表群組。");
+          renderLineBtns();
+          return;
+        }
+        confirmPushLine = false;
+        pushingLine = true;
+        renderLineBtns();
+        notifyLine(false, null, function (error) {
+          pushingLine = false;
+          renderLineBtns();
+          setNotice(error || "已自動推到假表群組，去 LINE 看看有沒有收到。");
+        });
+      });
+
+      // Draw the month as a 1080px PNG with Canvas (same drawing as the
+      // test version, without the test badge).
+      function createRosterImageDataUrl() {
+        var width = 1080, height = 1420;
+        var canvas = document.createElement("canvas");
+        canvas.width = width; canvas.height = height;
+        var ctx = canvas.getContext("2d");
+        if (!ctx) { setNotice("圖片產生失敗，這支手機的瀏覽器不支援畫圖。"); return null; }
+        var fontFamily = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+        function roundedRect(x, y, w, h, radius) {
+          var r = Math.min(radius, w / 2, h / 2);
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.lineTo(x + w - r, y);
+          ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+          ctx.lineTo(x + w, y + h - r);
+          ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+          ctx.lineTo(x + r, y + h);
+          ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+          ctx.lineTo(x, y + r);
+          ctx.quadraticCurveTo(x, y, x + r, y);
+          ctx.closePath();
+        }
+        ctx.fillStyle = "#fffdf9";
+        ctx.fillRect(0, 0, width, height);
+        var title = year + "年" + month + "月班表 " + nameInput.value.trim() +
+          "（工號 " + idInput.value.trim() + "）";
+        var titleSize = 54;
+        ctx.fillStyle = "#333333";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        do {
+          ctx.font = "700 " + titleSize + "px " + fontFamily;
+          titleSize -= 2;
+        } while (ctx.measureText(title).width > 996 && titleSize > 34);
+        ctx.fillText(title, width / 2, 88);
+
+        var calendarX = 42;
+        var calendarWidth = width - calendarX * 2;
+        var columnWidth = calendarWidth / 7;
+        var weekdayY = 150, weekdayHeight = 62;
+        var gridY = weekdayY + weekdayHeight;
+        var rowHeight = 158, gridHeight = rowHeight * 6;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(calendarX, weekdayY, calendarWidth, weekdayHeight + gridHeight);
+        ctx.strokeStyle = "#dedbd6"; ctx.lineWidth = 2;
+        ctx.strokeRect(calendarX, weekdayY, calendarWidth, weekdayHeight + gridHeight);
+        ["週日", "週一", "週二", "週三", "週四", "週五", "週六"].forEach(function (wd, index) {
+          ctx.fillStyle = index === 0 ? "#f0644c" : index === 6 ? "#4a90d9" : "#555555";
+          ctx.font = "600 34px " + fontFamily;
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(wd, calendarX + columnWidth * (index + 0.5), weekdayY + weekdayHeight / 2 + 2);
+        });
+        ctx.strokeStyle = "#e3ded6"; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(calendarX, gridY); ctx.lineTo(calendarX + calendarWidth, gridY);
+        for (var row = 1; row < 6; row++) {
+          ctx.moveTo(calendarX, gridY + rowHeight * row);
+          ctx.lineTo(calendarX + calendarWidth, gridY + rowHeight * row);
+        }
+        for (var col = 1; col < 7; col++) {
+          ctx.moveTo(calendarX + columnWidth * col, weekdayY);
+          ctx.lineTo(calendarX + columnWidth * col, gridY + gridHeight);
+        }
+        ctx.stroke();
+
+        var a = assignments();
+        var firstWeekday = new Date(year, month - 1, 1).getDay();
+        var firstCell = new Date(year, month - 1, 1 - firstWeekday);
+        for (var i = 0; i < 42; i++) {
+          var date = new Date(firstCell.getFullYear(), firstCell.getMonth(), firstCell.getDate() + i);
+          var x = calendarX + columnWidth * (i % 7);
+          var y = gridY + rowHeight * Math.floor(i / 7);
+          var inMonth = date.getMonth() === month - 1 && date.getFullYear() === year;
+          var weekday = date.getDay();
+          ctx.save();
+          if (!inMonth) ctx.globalAlpha = 0.32;
+          ctx.fillStyle = weekday === 0 ? "#f0644c" : weekday === 6 ? "#4a90d9" : "#333333";
+          ctx.font = "600 46px " + fontFamily;
+          ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+          ctx.fillText(String(date.getDate()), x + 18, y + 58);
+          var code = inMonth ? a[String(date.getDate())] : null;
+          if (code) {
+            var shift = SHIFT_BY_CODE[code];
+            ctx.fillStyle = shift.pill;
+            roundedRect(x + 10, y + 82, columnWidth - 20, 54, 27);
+            ctx.fill();
+            ctx.fillStyle = shift.color;
+            ctx.font = "700 " + (shift.label.length > 3 ? 29 : 34) + "px " + fontFamily;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(shift.label, x + columnWidth / 2, y + 110);
+          }
+          ctx.restore();
+        }
+
+        var counts = {};
+        SHIFTS.forEach(function (s) { counts[s.code] = 0; });
+        Object.keys(a).forEach(function (day) { counts[a[day]] += 1; });
+        var statEntries = SHIFTS.filter(function (s) { return counts[s.code] > 0; })
+          .map(function (s) { return { label: s.label + " " + counts[s.code] + " 天", pill: s.pill, color: s.color }; });
+        ctx.font = "700 30px " + fontFamily;
+        var chipGap = 10, rows = [], currentRow = [], currentWidth = 0;
+        statEntries.forEach(function (entry) {
+          var chipWidth = ctx.measureText(entry.label).width + 40;
+          var nextWidth = currentRow.length === 0 ? chipWidth : currentWidth + chipGap + chipWidth;
+          if (nextWidth > calendarWidth && currentRow.length > 0) {
+            rows.push(currentRow);
+            currentRow = [{ entry: entry, width: chipWidth }];
+            currentWidth = chipWidth;
+          } else {
+            currentRow.push({ entry: entry, width: chipWidth });
+            currentWidth = nextWidth;
+          }
+        });
+        if (currentRow.length > 0) rows.push(currentRow);
+        rows.forEach(function (chips, rowIndex) {
+          var totalWidth = chips.reduce(function (sum, chip) { return sum + chip.width; }, 0) +
+            chipGap * Math.max(0, chips.length - 1);
+          var x = (width - totalWidth) / 2;
+          var y = gridY + gridHeight + 34 + rowIndex * 66;
+          chips.forEach(function (chip) {
+            ctx.fillStyle = chip.entry.pill;
+            roundedRect(x, y, chip.width, 54, 27);
+            ctx.fill();
+            ctx.fillStyle = chip.entry.color;
+            ctx.font = "700 30px " + fontFamily;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText(chip.entry.label, x + chip.width / 2, y + 28);
+            x += chip.width + chipGap;
+          });
+        });
+        return canvas.toDataURL("image/png");
+      }
+
+      document.getElementById("makeImageBtn").addEventListener("click", function () {
+        if (!checkReadyForLine("產生月曆圖片")) return;
+        var url = createRosterImageDataUrl();
+        if (!url) return;
+        document.getElementById("imagePreview").src = url;
+        var downloadBtn = document.getElementById("downloadImageBtn");
+        downloadBtn.href = url;
+        downloadBtn.download = year + "年" + month + "月班表-" + nameInput.value.trim() + ".png";
+        imageBackdrop.className = "sheet-backdrop show";
+      });
+      function closeImage() { imageBackdrop.className = "sheet-backdrop"; }
+      document.getElementById("closeImageBtn").addEventListener("click", closeImage);
+      document.getElementById("backEditImageBtn").addEventListener("click", closeImage);
+      imageBackdrop.addEventListener("click", function (event) {
+        if (event.target === imageBackdrop) closeImage();
+      });
+
+      pushImageBtn.addEventListener("click", function () {
+        if (pushingImage || !checkReadyForLine("推圖片到 LINE")) return;
+        var imageData = createRosterImageDataUrl();
+        if (!imageData) return;
+        if (!confirmPushImage) {
+          confirmPushImage = true; confirmPushLine = false;
+          setNotice("月曆圖片已產生。再按一次「確定推到假表群組？」，圖片和班表文字就會一起傳到假表群組。");
+          renderLineBtns();
+          return;
+        }
+        confirmPushImage = false;
+        pushingImage = true;
+        renderLineBtns();
+        notifyLine(true, imageData, function (error) {
+          pushingImage = false;
+          renderLineBtns();
+          setNotice(error || "已推到假表群組，去 LINE 看看圖片有沒有收到。");
+        });
+      });
+
+      render();
+    </script>
+  </body>
+</html>
