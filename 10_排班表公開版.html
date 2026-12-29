@@ -84,8 +84,8 @@
       }
 
       /* Shift brush palette: two rows of four on phones (A/B/C/休假, then
-         例假/國定假日/清除) so nothing overlaps. 國定假日 spans two
-         columns, giving its four characters room at full size. */
+         例假/特休/國定假日/換班) so nothing overlaps; 清除 sits on its own
+         row below. */
       .palette { padding: 8px 12px 0; }
       .palette .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
       .brush {
@@ -93,7 +93,6 @@
         align-items: center; justify-content: center; white-space: nowrap; font-weight: 700;
         line-height: 1.2; color: #1a1a1a; min-width: 0; padding: 4px 2px;
       }
-      .brush:nth-child(6) { grid-column: span 2; }
       .brush .lbl { font-size: 16px; }
       .brush .lbl.long { font-size: 16px; }
       .brush .tm { font-size: 12px; opacity: 0.75; }
@@ -242,11 +241,10 @@
         .identity { grid-template-columns: 1fr 1fr auto; align-items: center; padding: 10px 20px 8px; }
         .identity .hint { grid-column: auto; }
         .palette { padding: 10px 16px 0; }
-        /* All seven brushes fit comfortably in one row at this width. */
-        .palette .row { grid-template-columns: repeat(7, 1fr); gap: 10px; }
+        /* All nine brushes (eight shifts + 清除) fit in one row at this width. */
+        .palette .row { grid-template-columns: repeat(9, 1fr); gap: 10px; }
         .brush { height: 58px; }
-        .brush:nth-child(6) { grid-column: auto; }
-        .brush .lbl, .brush .lbl.long { font-size: 17px; }
+        .brush .lbl, .brush .lbl.long { font-size: 16px; }
         .brush .tm { font-size: 13px; }
         .weekdays div { font-size: 16px; padding: 8px 0; }
         .calendar { min-height: 480px; grid-template-rows: repeat(6, minmax(80px, 1fr)); }
@@ -361,14 +359,17 @@
 
     <script>
       // SHIFTAR-style pills: A班 light blue, 日B班 indigo (night), C班 peach
-      // (evening into night), days off pink, national holiday purple.
+      // (evening into night), days off pink, 特休 gold, national holiday
+      // purple, 換班 teal.
       var SHIFTS = [
         { code: "shift_a", label: "A班", time: "07-19", color: "#1a7fb8", pill: "#a9ddf6" },
         { code: "night_b", label: "日B班", time: "19-07", color: "#3b4fa0", pill: "#bcc9f5" },
         { code: "shift_c", label: "C班", time: "17-05", color: "#b35c00", pill: "#ffd9a8" },
         { code: "rest", label: "休假", time: "", color: "#d94f70", pill: "#ffc7d1" },
         { code: "regular_off", label: "例假", time: "", color: "#d94f70", pill: "#ffc7d1" },
-        { code: "holiday", label: "國定假日", time: "", color: "#7a5fc0", pill: "#ddd2f7" }
+        { code: "annual_leave", label: "特休", time: "", color: "#8a6d00", pill: "#ffe9a8" },
+        { code: "holiday", label: "國定假日", time: "", color: "#7a5fc0", pill: "#ddd2f7" },
+        { code: "swap", label: "換班", time: "", color: "#0e7c6b", pill: "#b8e6de" }
       ];
       var SHIFT_BY_CODE = {};
       SHIFTS.forEach(function (s) { SHIFT_BY_CODE[s.code] = s; });
@@ -476,7 +477,7 @@
         }
         confirmClear = false;
         confirmPushLine = false; confirmPushImage = false;
-        setNotice("空白的日期都先填了日B班，再點A班、C班、休假、例假、國定假日去改就可以。");
+        setNotice("空白的日期都先填了日B班，再點A班、C班、休假、例假、特休、國定假日、換班去改就可以。");
         render();
       });
 
