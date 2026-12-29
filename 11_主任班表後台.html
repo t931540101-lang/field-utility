@@ -44,6 +44,7 @@
     border:1px solid var(--border);background:var(--surface);border-radius:12px;padding:12px}
   .primary-btn{border:0;border-radius:8px;background:var(--accent);color:var(--on-accent);
     padding:8px 20px;font-size:16px;font-weight:700}
+  .primary-btn.auto{background:#166534;color:#ffffff}
   .hr-email-wrap{display:flex;align-items:center;gap:8px;flex:1;min-width:240px;max-width:384px}
   .hr-email-wrap label{font-size:14px;color:var(--dim);white-space:nowrap}
   .hr-email-wrap input{width:100%;border:1px solid var(--border);background:var(--bg);border-radius:8px;padding:0 8px;font-size:16px}
@@ -130,6 +131,7 @@
 
   <div class="hr-bar">
     <button type="button" class="primary-btn" id="btn-email">寄給人事</button>
+    <button type="button" class="primary-btn auto" id="btn-email-auto">自動寄給人事</button>
     <button type="button" class="tool-btn" id="btn-excel">下載 Excel</button>
     <button type="button" class="tool-btn" id="btn-copy">複製班表文字</button>
     <div class="hr-email-wrap">
@@ -218,6 +220,13 @@
 <script>
 "use strict";
 /* 主任班表後台（單一檔案版）：班表存在瀏覽器 localStorage，開檔即用。 */
+
+/* ===== 自動寄給人事（Apps Script）設定 =====
+   先把 auto-email-sender/Code.gs 部署成網頁應用程式（執行身分：我，
+   存取權：所有人），再把部署後得到的網址貼到下面的 AUTO_EMAIL_WEBAPP_URL。
+   沒貼網址時，按「自動寄給人事」會顯示尚未設定，不會寄出任何信。
+   原本的「寄給人事」按鈕（下載 Excel + 開 Email 草稿）不受影響，照常可用。 */
+var AUTO_EMAIL_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxjvxHIexZYvIVh3o69i4oTfiNeGxB3_6phR51NSIFDoSkTKpAURDYgydHmd9MYUsFL/exec";
 
 var SHIFT_LABEL = { A:"守衛A班", dayB:"守衛日B班", B:"守衛B班", C:"守衛C班", off:"休假" };
 var SHIFT_STYLE = {
@@ -685,14 +694,17 @@ function rosterRows(){
     return row;
   });
 }
-function downloadExcel(){
+function buildRosterBlob(){
   var p=monthParts(month), dim=daysInMonth(month);
-  var blob=buildRosterXlsx({
+  return buildRosterXlsx({
     title:p.y+"年"+p.m+"月班表",
     headers:rosterHeaders(),
     rows:rosterRows(),
     colWidths:[12,12].concat(Array.from({length:dim},function(){return 19;}))
   });
+}
+function downloadExcel(){
+  var blob=buildRosterBlob();
   var url=URL.createObjectURL(blob);
   var a=document.createElement("a");
   a.href=url;
@@ -750,6 +762,63 @@ $("btn-email").addEventListener("click", function(){
   mail.click();
   mail.remove();
   notice("Excel 已下載，Email 已開啟：請把剛下載的檔案夾帶附件後寄出。");
+});
+
+/* ---------- 自動寄給人事（經由 Apps Script + Gmail，不用手動夾檔、不用按傳送） ---------- */
+function blobToBase64(blob){
+  return new Promise(function(resolve,reject){
+    var reader=new FileReader();
+    reader.onload=function(){ resolve(String(reader.result).split(",")[1]||""); };
+    reader.onerror=function(){ reject(new Error("讀取 Excel 檔案失敗")); };
+    reader.readAsDataURL(blob);
+  });
+}
+$("btn-email-auto").addEventListener("click", function(){
+  var btn=$("btn-email-auto");
+  if (!AUTO_EMAIL_WEBAPP_URL){
+    notice("尚未設定自動寄信：請先部署 Apps Script，把網頁應用程式網址貼到程式裡的 AUTO_EMAIL_WEBAPP_URL。");
+    return;
+  }
+  var email=hrInput.value.trim();
+  if (!email){
+    notice("請先在右邊填人事的 Email，再按自動寄給人事。");
+    hrInput.focus();
+    return;
+  }
+  state.hrEmail=email; saveState();
+  btn.disabled=true;
+  var oldLabel=btn.textContent;
+  btn.textContent="寄送中…";
+  notice("正在自動寄出班表給 "+email+"，請稍候…");
+  var p=monthParts(month);
+  var subject=p.y+"年"+p.m+"月警衛班表";
+  var body=["人事您好","","附件為 "+p.y+" 年 "+p.m+" 月警衛班表（Excel 檔：警衛班表_"+month+
+    ".xlsx），請查收。","","主任"].join("\n");
+  blobToBase64(buildRosterBlob()).then(function(base64){
+    /* 用 text/plain 送 JSON 字串：瀏覽器的簡單請求，不會先發 OPTIONS 預檢，
+       Apps Script 部署成「所有人」可存取後，回傳的 JSON 讀得到。 */
+    return fetch(AUTO_EMAIL_WEBAPP_URL, {
+      method:"POST",
+      headers:{ "Content-Type":"text/plain;charset=utf-8" },
+      body:JSON.stringify({ to:email, subject:subject, body:body,
+        filename:"警衛班表_"+month+".xlsx", fileBase64:base64 })
+    });
+  }).then(function(res){
+    return res.text().then(function(text){
+      var data=null;
+      try{ data=JSON.parse(text); }catch(e){ data=null; }
+      if (data&&data.ok) return true;
+      if (data&&data.error) throw new Error("自動寄送失敗："+data.error);
+      throw new Error("自動寄送失敗：Apps Script 沒有回應正確結果，請檢查網址是否正確、部署是否設為「所有人」可存取。");
+    });
+  }).then(function(){
+    notice("已自動寄出："+subject+" 已寄到 "+email+"（含 Excel 附件）。");
+  }).catch(function(err){
+    notice(err&&err.message?err.message:"自動寄送失敗：網路連線有問題，請再試一次。");
+  }).finally(function(){
+    btn.disabled=false;
+    btn.textContent=oldLabel;
+  });
 });
 
 /* ---------- 最小 .xlsx 產生器（Office 可直接開啟） ---------- */
