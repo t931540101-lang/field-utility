@@ -166,6 +166,23 @@
       .line-btn.push.confirm { background: #c0392b; }
       .line-btn.image { border: 2px solid #29a8e0; background: #fff; color: #146c94; }
       .line-btn:disabled { opacity: 0.55; }
+
+      /* 特休登記：跟班別分開，特休是請假，不會排進班表。 */
+      .leave { padding: 16px 16px 0; border-top: 1px dashed #d9d9d9; margin-top: 14px; }
+      .leave h2 { margin: 0 0 6px; font-size: 17px; font-weight: 800; color: #8a6d00; }
+      .leave .leave-note { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: #595959; line-height: 1.55; }
+      .leave-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+      .leave-day {
+        min-height: 44px; border-radius: 10px; border: 1px solid #d9d9d9; background: #fff;
+        font-size: 16px; font-weight: 700; color: #1a1a1a;
+      }
+      .leave-day.sel { background: #8a6d00; border-color: #8a6d00; color: #fff; }
+      .leave-btn {
+        width: 100%; min-height: 50px; margin-top: 12px; border-radius: 999px;
+        border: 2px solid #8a6d00; background: #fff; color: #8a6d00;
+        font-size: 17px; font-weight: 700;
+      }
+      .leave-btn:disabled { opacity: 0.55; }
       .sheet img.preview { width: 100%; border: 1px solid #d9d9d9; border-radius: 12px; display: block; }
       .sheet .download-btn {
         flex: 1; min-height: 50px; border-radius: 999px; background: #29a8e0; color: #fff;
@@ -313,6 +330,13 @@
           <button type="button" class="line-btn image" id="makeImageBtn">產生月曆圖片</button>
           <button type="button" class="line-btn push" id="pushImageBtn">推圖片到假表群組</button>
         </div>
+      </section>
+
+      <section class="leave" aria-label="特休登記">
+        <h2>特休登記</h2>
+        <p class="leave-note">特休不是班別，不會排進班表。用上面填的姓名和工號，點要請特休的日子，登記後會推到假表群組；截圖給督察的時候連這則一起截，萬安才知道要派人。</p>
+        <div class="leave-days" id="leaveDays"></div>
+        <button type="button" class="leave-btn" id="leaveBtn">登記特休並通知</button>
       </section>
 
       <div class="submit-bar">
@@ -589,6 +613,7 @@
         document.getElementById("progressBig").textContent =
           "已排 " + assigned + " / " + daysInMonth() + " 天";
         renderLineBtns();
+        renderLeaveDays();
         document.getElementById("progressSmall").textContent =
           missing > 0 ? "還差 " + missing + " 天排完才能送出" : "排完了，可以送出";
       }
@@ -770,6 +795,90 @@
           return false;
         });
       }
+
+      // ---- 特休登記：特休是請假，不是班別，所以不進班表也不進雲端；
+      // 只推一則 LINE 到假表群組，警衛截圖給督察時連這則一起截，萬安才知道要派人。----
+      var leaveDays = {};       // {"14": true}，只對目前顯示的月份有效
+      var leaveMonthKey = "";
+      var leaveSending = false;
+
+      function buildLeaveMessage() {
+        var days = Object.keys(leaveDays).map(function (d) { return Number(d); })
+          .sort(function (a, b) { return a - b; });
+        var dates = month + "月" + days[0] + "日";
+        for (var i = 1; i < days.length; i++) dates += "、" + days[i] + "日";
+        return nameInput.value.trim() + " (" + idInput.value.trim() + ")\n" +
+          year + "年" + dates + " 特休\n請派人支援，謝謝。";
+      }
+
+      function renderLeaveDays() {
+        var key = yearMonthOf(year, month);
+        if (leaveMonthKey !== key) { leaveDays = {}; leaveMonthKey = key; }
+        var wrap = document.getElementById("leaveDays");
+        wrap.innerHTML = "";
+        for (var d = 1; d <= daysInMonth(); d++) {
+          (function (day) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "leave-day" + (leaveDays[String(day)] ? " sel" : "");
+            btn.textContent = day;
+            btn.setAttribute("aria-label", month + "月" + day + "日特休" +
+              (leaveDays[String(day)] ? "（已選）" : ""));
+            btn.addEventListener("click", function () {
+              if (leaveDays[String(day)]) delete leaveDays[String(day)];
+              else leaveDays[String(day)] = true;
+              renderLeaveDays();
+            });
+            wrap.appendChild(btn);
+          })(d);
+        }
+        var leaveBtn = document.getElementById("leaveBtn");
+        leaveBtn.disabled = leaveSending;
+        leaveBtn.textContent = leaveSending ? "傳送中…" : "登記特休並通知";
+      }
+
+      function notifyLeave(done) {
+        var body = { title: "特休通知", text: buildLeaveMessage(), target: "roster" };
+        var controller = window.AbortController ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+        fetch(LINE_WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: controller ? controller.signal : undefined
+        }).then(function (res) {
+          if (timer) clearTimeout(timer);
+          done(res.ok ? null : "LINE 沒送出（Worker 回覆 " + res.status + "）。");
+        }).catch(function () {
+          if (timer) clearTimeout(timer);
+          done("LINE 沒送出：連不到通知 Worker，請檢查網路後再試一次。");
+        });
+      }
+
+      document.getElementById("leaveBtn").addEventListener("click", function () {
+        if (leaveSending) return;
+        if (!nameInput.value.trim() || !idInput.value.trim()) {
+          setNotice("請先填姓名和工號。");
+          if (!nameInput.value.trim()) { nameInput.focus(); } else { idInput.focus(); }
+          return;
+        }
+        if (Object.keys(leaveDays).length === 0) {
+          setNotice("請先點選特休的日期。");
+          return;
+        }
+        leaveSending = true;
+        renderLeaveDays();
+        notifyLeave(function (error) {
+          leaveSending = false;
+          if (error) {
+            setNotice("通知沒送出去（網路問題），請直接傳 LINE 跟督察講。");
+          } else {
+            leaveDays = {};
+            setNotice("特休已通知，假表群組會收到，截圖給督察的時候連這則一起截。");
+          }
+          renderLeaveDays();
+        });
+      });
 
       pushLineBtn.addEventListener("click", function () {
         if (pushingLine || !checkReadyForLine("傳 LINE")) return;
