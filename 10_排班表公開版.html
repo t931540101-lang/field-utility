@@ -83,8 +83,8 @@
         line-height: 1.5;
       }
 
-      /* Shift brush palette: two rows of four on phones (A/B/C/休假, then
-         例假/特休/國定假日/換班) so nothing overlaps; 清除 sits on its own
+      /* Shift brush palette: two rows on phones (A/B/C/休假, then
+         例假/國定假日/換班) so nothing overlaps; 清除 sits on its own
          row below. */
       .palette { padding: 8px 12px 0; }
       .palette .row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
@@ -241,8 +241,8 @@
         .identity { grid-template-columns: 1fr 1fr auto; align-items: center; padding: 10px 20px 8px; }
         .identity .hint { grid-column: auto; }
         .palette { padding: 10px 16px 0; }
-        /* All nine brushes (eight shifts + 清除) fit in one row at this width. */
-        .palette .row { grid-template-columns: repeat(9, 1fr); gap: 10px; }
+        /* All eight brushes (seven shifts + 清除) fit in one row at this width. */
+        .palette .row { grid-template-columns: repeat(8, 1fr); gap: 10px; }
         .brush { height: 58px; }
         .brush .lbl, .brush .lbl.long { font-size: 16px; }
         .brush .tm { font-size: 13px; }
@@ -359,7 +359,7 @@
 
     <script>
       // SHIFTAR-style pills: A班 light blue, 日B班 indigo (night), C班 peach
-      // (evening into night), days off pink, 特休 gold, national holiday
+      // (evening into night), days off pink, national holiday
       // purple, 換班 teal.
       var SHIFTS = [
         { code: "shift_a", label: "A班", time: "07-19", color: "#1a7fb8", pill: "#a9ddf6" },
@@ -367,7 +367,6 @@
         { code: "shift_c", label: "C班", time: "17-05", color: "#b35c00", pill: "#ffd9a8" },
         { code: "rest", label: "休假", time: "", color: "#d94f70", pill: "#ffc7d1" },
         { code: "regular_off", label: "例假", time: "", color: "#d94f70", pill: "#ffc7d1" },
-        { code: "annual_leave", label: "特休", time: "", color: "#8a6d00", pill: "#ffe9a8" },
         { code: "holiday", label: "國定假日", time: "", color: "#7a5fc0", pill: "#ddd2f7" },
         { code: "swap", label: "換班", time: "", color: "#0e7c6b", pill: "#b8e6de" }
       ];
@@ -477,7 +476,7 @@
         }
         confirmClear = false;
         confirmPushLine = false; confirmPushImage = false;
-        setNotice("空白的日期都先填了日B班，再點A班、C班、休假、例假、特休、國定假日、換班去改就可以。");
+        setNotice("空白的日期都先填了日B班，再點A班、C班、休假、例假、國定假日、換班去改就可以。");
         render();
       });
 
@@ -638,6 +637,11 @@
         }
         showMissing = false;
         setNotice("");
+        submitToCloud().then(function (ok) {
+          setNotice(ok
+            ? "班表已送到後台，主任打開後台就能看到。"
+            : "班表已準備好可以複製，但送到後台失敗（網路問題），請用 LINE 傳給後台就好。");
+        });
         summaryText.value = buildSummary();
         copiedMsg.className = "copied";
         sheetBackdrop.className = "sheet-backdrop show";
@@ -741,6 +745,32 @@
         });
       }
 
+      // ---- 送到雲端後台（直接飛去後台，主任打開後台就能看到；失敗也不擋路，
+      // 摘要照樣可以複製貼 LINE）----
+      function submitToCloud() {
+        var controller = window.AbortController ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
+        var body = {
+          name: nameInput.value.trim(),
+          employeeId: idInput.value.trim(),
+          year: year,
+          month: month,
+          shifts: assignments()
+        };
+        return fetch(LINE_WORKER_URL + "/roster-submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: controller ? controller.signal : undefined
+        }).then(function (res) {
+          if (timer) clearTimeout(timer);
+          return res.ok;
+        }).catch(function () {
+          if (timer) clearTimeout(timer);
+          return false;
+        });
+      }
+
       pushLineBtn.addEventListener("click", function () {
         if (pushingLine || !checkReadyForLine("傳 LINE")) return;
         if (!confirmPushLine) {
@@ -752,6 +782,7 @@
         confirmPushLine = false;
         pushingLine = true;
         renderLineBtns();
+        submitToCloud();
         notifyLine(false, null, function (error) {
           pushingLine = false;
           renderLineBtns();
@@ -923,6 +954,7 @@
         confirmPushImage = false;
         pushingImage = true;
         renderLineBtns();
+        submitToCloud();
         notifyLine(true, imageData, function (error) {
           pushingImage = false;
           renderLineBtns();

@@ -125,6 +125,8 @@
       <button type="button" class="tool-btn" id="btn-guards">警衛名單</button>
       <button type="button" class="tool-btn" id="btn-copy-prev">複製上月</button>
       <button type="button" class="tool-btn" id="btn-import">貼上匯入</button>
+      <button type="button" class="tool-btn" id="btn-sync-cloud">同步雲端班表</button>
+      <span class="month-info" id="sync-status"></span>
       <button type="button" class="tool-btn danger" id="btn-clear">清除本月</button>
     </div>
   </div>
@@ -227,6 +229,10 @@
    沒貼網址時，按「自動寄給人事」會顯示尚未設定，不會寄出任何信。
    原本的「寄給人事」按鈕（下載 Excel + 開 Email 草稿）不受影響，照常可用。 */
 var AUTO_EMAIL_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxjvxHIexZYvIVh3o69i4oTfiNeGxB3_6phR51NSIFDoSkTKpAURDYgydHmd9MYUsFL/exec";
+
+/* 雲端班表同步（跟公開版同一個 Worker）：警衛在公開版送出班表後會存進
+   Worker 的 KV，後台打開就自動去抓，不用再從 LINE 複製貼上。 */
+var LINE_WORKER_URL = "https://apex-line-notify.t931512884.workers.dev";
 
 var SHIFT_LABEL = { A:"守衛A班", dayB:"守衛日B班", B:"守衛B班", C:"守衛C班", off:"休假" };
 var SHIFT_STYLE = {
@@ -412,11 +418,101 @@ function render(){
 })();
 
 /* ---------- 月份切換 ---------- */
-$("prev-month").addEventListener("click", function(){ month=shiftMonth(month,-1); render(); });
-$("next-month").addEventListener("click", function(){ month=shiftMonth(month,1); render(); });
+$("prev-month").addEventListener("click", function(){ month=shiftMonth(month,-1); render(); syncCloudRosters(); });
+$("next-month").addEventListener("click", function(){ month=shiftMonth(month,1); render(); syncCloudRosters(); });
 $("month-picker").addEventListener("change", function(e){
-  if (e.target.value){ month=e.target.value; render(); }
+  if (e.target.value){ month=e.target.value; render(); syncCloudRosters(); }
 });
+
+/* ---------- 雲端班表同步 ---------- */
+/* 公開版送出的班表存在 Worker 的 KV（key 是 roster:YYYY-MM:工號）。
+   後台打開、換月、按「同步雲端班表」時都會去抓。
+   合併規則：只補進本月還沒有的人（用工號認人）；本月已經有班表的人，
+   以這台電腦的版本為準，雲端的不會蓋掉。主任在後台改過的也不會被蓋掉。 */
+var cloudFetchFailed = false;
+function fetchCloudRosters(monthKey){
+  cloudFetchFailed = false;
+  var controller = window.AbortController ? new AbortController() : null;
+  var timer = controller ? setTimeout(function(){ controller.abort(); }, 8000) : null;
+  return fetch(LINE_WORKER_URL + "/rosters?month=" + encodeURIComponent(monthKey), {
+    signal: controller ? controller.signal : undefined
+  }).then(function(res){
+    if (timer) clearTimeout(timer);
+    if (!res.ok){ cloudFetchFailed = true; return []; }
+    return res.json();
+  }).then(function(data){
+    if (data && data.ok && Array.isArray(data.rosters)) return data.rosters;
+    cloudFetchFailed = true;
+    return [];
+  }).catch(function(){
+    if (timer) clearTimeout(timer);
+    cloudFetchFailed = true;
+    return [];
+  });
+}
+/* 公開版的班別代碼轉成後台的格子。休假／例假／特休／國定假日都沒有上班，
+   後台沒有分那麼細，一律記成休假；換班記成該人本月最常上的班別，
+   主任可以在格子裡再改。 */
+function cloudShiftToCell(code, baseShift){
+  if (code==="shift_a") return { shift:"A", marker:"none" };
+  if (code==="night_b") return { shift:"dayB", marker:"none" };
+  if (code==="shift_c") return { shift:"C", marker:"none" };
+  if (code==="rest" || code==="regular_off" || code==="annual_leave" || code==="holiday")
+    return { shift:"off", marker:"none" };
+  if (code==="swap") return { shift:baseShift, marker:"none" };
+  return null;
+}
+function mergeCloudRosters(rosters, monthKey){
+  var dim = daysInMonth(monthKey), added = 0;
+  rosters.forEach(function(r){
+    if (!r || typeof r.employeeId !== "string" || !r.employeeId ||
+        !r.shifts || typeof r.shifts !== "object") return;
+    var guard = state.guards.filter(function(g){ return g.empNo && g.empNo === r.employeeId; })[0];
+    if (!guard){
+      guard = { id: state.nextId++, empNo: r.employeeId, name: r.name || r.employeeId };
+      state.guards.push(guard);
+    }
+    /* 本月已經有班表的人，以本地為準，跳過 */
+    var hasLocal = Object.keys(state.cells).some(function(k){
+      return k.indexOf(guard.id + "|" + monthKey + "-") === 0;
+    });
+    if (hasLocal) return;
+    /* 換班用的基準班別：該人本月最常上的班 */
+    var workCounts = { A:0, dayB:0, C:0 };
+    Object.keys(r.shifts).forEach(function(day){
+      if (r.shifts[day]==="shift_a") workCounts.A++;
+      else if (r.shifts[day]==="night_b") workCounts.dayB++;
+      else if (r.shifts[day]==="shift_c") workCounts.C++;
+    });
+    var baseShift = "A", best = 0;
+    ["A","dayB","C"].forEach(function(s){
+      if (workCounts[s] > best){ best = workCounts[s]; baseShift = s; }
+    });
+    Object.keys(r.shifts).forEach(function(day){
+      var d = +day;
+      if (!d || d < 1 || d > dim) return;
+      var cell = cloudShiftToCell(r.shifts[day], baseShift);
+      if (!cell) return;
+      state.cells[guard.id + "|" + monthKey + "-" + pad(d)] = cell;
+    });
+    added++;
+  });
+  return added;
+}
+function setSyncStatus(msg){ $("sync-status").textContent = msg || ""; }
+function syncCloudRosters(){
+  var monthKey = month;
+  setSyncStatus("同步中…");
+  return fetchCloudRosters(monthKey).then(function(rosters){
+    var added = mergeCloudRosters(rosters, monthKey);
+    saveState();
+    if (month === monthKey) render();
+    setSyncStatus(cloudFetchFailed ? "同步失敗，請檢查網路" :
+      added > 0 ? "已同步：新增 " + added + " 人" : "雲端沒有新班表");
+    return added;
+  });
+}
+$("btn-sync-cloud").addEventListener("click", function(){ syncCloudRosters(); });
 
 /* ---------- 編輯格子 ---------- */
 function openEditor(guardId, day){
@@ -955,6 +1051,7 @@ function buildRosterXlsx(sheet){
 }
 
 render();
+syncCloudRosters();
 </script>
 </body>
 </html>
