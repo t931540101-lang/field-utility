@@ -15,6 +15,13 @@
     <link rel="icon" href="data:," />
     <title>排班表</title>
     <meta name="description" content="排班表：選班別、點日期，排完傳到 LINE。" />
+    <!-- PWA：一鍵安裝（Android Chrome 會顯示「安裝應用程式」）。 -->
+    <link rel="manifest" href="roster-manifest.webmanifest" />
+    <meta name="theme-color" content="#29a8e0" />
+    <link rel="apple-touch-icon" href="roster-icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="排班表" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <style>
       /* touch-action: manipulation disables double-tap zoom (rapidly tapping
          dates to paint shifts must not zoom the page); scrolling still works. */
